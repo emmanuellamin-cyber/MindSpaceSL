@@ -1,0 +1,24 @@
+# .NET build and test output
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+
+# Local databases, exports, and backups
+*.db
+*.db-*
+*.backup
+*.bak
+*.dump
+
+# Local credentials and environment configuration
+.env
+.env.*
+!.env.example
+**/appsettings.Development.json
+**/appsettings.*.Development.json
+**/secrets.json
+
+# Per-user IDE files
+*.user
+*.suo

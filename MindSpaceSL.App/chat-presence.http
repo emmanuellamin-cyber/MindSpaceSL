@@ -1,0 +1,42 @@
+@baseUrl = http://localhost:5080
+@conversationId = 1
+
+### Sign in with a local test account (the REST client should retain the auth cookie)
+POST {{baseUrl}}/api/auth/login
+Origin: {{baseUrl}}
+Content-Type: application/json
+
+{
+  "Email": "your-test-account@example.com",
+  "Password": "YOUR_TEST_PASSWORD"
+}
+
+### Read chat settings
+GET {{baseUrl}}/api/chat/settings
+
+### Update chat settings
+PUT {{baseUrl}}/api/chat/settings
+Origin: {{baseUrl}}
+Content-Type: application/json
+
+{
+  "ShowOnlineStatus": true,
+  "ShowLastSeen": true,
+  "NotificationsEnabled": false
+}
+
+### Send a presence heartbeat
+PUT {{baseUrl}}/api/chat/presence
+Origin: {{baseUrl}}
+Content-Type: application/json
+
+{}
+
+### Read the other participant's presence (use an existing conversation ID)
+GET {{baseUrl}}/api/chat/conversations/{{conversationId}}/presence
+
+### Initialize the notification cursor
+GET {{baseUrl}}/api/chat/notifications
+
+### Read incoming messages since a UTC timestamp (metadata only, no message body)
+GET {{baseUrl}}/api/chat/notifications?sinceUtc=2026-12-22T00:00:00Z

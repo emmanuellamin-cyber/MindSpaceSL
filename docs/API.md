@@ -1,0 +1,83 @@
+# Current API inventory
+
+This inventory describes the routes currently implemented in `MindSpaceSL.App/Program.cs`. It is not yet a versioned OpenAPI contract. JSON request property names are case-insensitive in the current ASP.NET Core configuration.
+
+## Authentication
+
+The web app currently authenticates with an ASP.NET Identity cookie. Unless marked public below, routes require a signed-in account. Administrator and specialist routes also enforce roles in the backend.
+
+| Method | Route | Access |
+|---|---|---|
+| POST | `/api/auth/register` | Public; creates and signs in a User |
+| POST | `/api/auth/login` | Public; rate limited |
+| POST | `/api/auth/logout` | Public |
+| GET | `/api/auth/me` | Signed-in account |
+| GET | `/api/health` | Public |
+| POST | `/api/professionals/register` | Public; rate limited; creates a pending Professional account |
+
+Mobile bearer/OIDC authentication is not implemented. Do not treat the current cookie flow as the Android authentication contract.
+
+## Care
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/dashboard` | Signed-in user's dashboard summary |
+| GET | `/api/moods` | Current user's check-ins |
+| POST | `/api/moods` | Save `Mood`, `Score`, optional `Note` |
+| GET | `/api/resources` | Read coping resources |
+| POST | `/api/assessments` | Submit `Answers` (five integer answers) |
+
+## Circles
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/circles` | List circles |
+| GET | `/api/circles/{id}` | Read circle and permitted membership/posts view |
+| POST | `/api/circles/{id}/join` | Join using `Nickname`, `AcceptedRules`, `AcceptedPrivacy` |
+| POST | `/api/circles/{id}/leave` | Leave a circle |
+| POST | `/api/circles/{id}/posts` | Post `Nickname` and `Body` as a member |
+| POST | `/api/circles/{id}/report` | Report using optional `Nickname`, `Reason`, `PostId` |
+| POST | `/api/admin/circles` | Admin creates a circle |
+| PATCH | `/api/admin/circles/{id}` | Admin updates circle details/open state |
+| GET | `/api/admin/reports` | Admin or Moderator reads circle reports |
+| PATCH | `/api/admin/reports/{id}` | Admin or Moderator reviews/resolves a report; may hide its post |
+
+## Specialists and referrals
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/professionals` | List approved and available specialists |
+| POST | `/api/referrals` | Submit a consented referral with `ProfessionalId`, `Name`, `Contact`, `Reason`, `Consent` |
+| GET | `/api/my/referrals` | Current user's referrals and any created conversation IDs |
+| GET | `/api/professional/profile` | Professional's own profile |
+| PATCH | `/api/professional/availability` | Update `Available` |
+| GET | `/api/professional/referrals` | Approved professional's assigned referrals |
+| POST | `/api/professional/referrals/{id}/respond` | Accept/decline with `Accept`; accepting creates a conversation |
+| GET | `/api/admin/professionals` | Admin lists specialist applications |
+| PATCH | `/api/admin/professionals/{id}/verification` | Admin updates `Status` to Approved, Rejected or Pending |
+
+## Chat and safeguarding
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/chat/conversations` | List conversations for the signed-in participant |
+| GET | `/api/chat/settings` | Read chat privacy/notification preferences |
+| PUT | `/api/chat/settings` | Set `ShowOnlineStatus`, `ShowLastSeen`, `NotificationsEnabled` |
+| PUT | `/api/chat/presence` | Update the signed-in user's presence heartbeat |
+| GET | `/api/chat/conversations/{id}/presence` | Read permitted peer presence |
+| GET | `/api/chat/notifications?sinceUtc={timestamp}` | Poll metadata for new incoming messages; no message body is returned |
+| GET | `/api/chat/conversations/{id}/keys` | Read participants' public encryption keys |
+| PUT | `/api/chat/keys` | Register the account's public key and fingerprint |
+| GET | `/api/chat/conversations/{id}/messages` | Read conversation messages as a participant |
+| POST | `/api/chat/conversations/{id}/messages` | Send encrypted `Body`, `Iv`, `EncryptionVersion` |
+| POST | `/api/chat/conversations/{id}/close` | Close a conversation as a participant |
+| POST | `/api/safety/reports` | Explicitly submit `ConversationId`, `MessageId`, `Category`, `SharedContent`, `Reason`, `Consent` |
+| GET | `/api/admin/safety-reports` | Admin reads user-submitted safeguarding cases |
+| PATCH | `/api/admin/safety-reports/{id}` | Admin updates case `Status` |
+
+## Android/API readiness notes
+
+- The current browser same-origin middleware requires `Origin` or `Referer` on API writes. Native clients generally do not send these headers; add a separate bearer-authenticated path while retaining CSRF protection for cookie-authenticated web requests.
+- The notification endpoint is for polling while a client is active. It does not send push notifications and does not register device tokens.
+- Presence and chat settings are persisted in the shared PostgreSQL database. The current web UI uses heartbeat/polling; no SignalR hub is implemented.
+- Chat payloads are subject to the experimental encryption limitations documented in `MindSpaceSL.App/MINDSPACE_CIRCLES_E2EE_SAFEGUARD_UPDATE.md`. This route inventory is not a security guarantee.
