@@ -37,7 +37,7 @@ Prerequisites: the .NET 10 SDK and a PostgreSQL server. The PostgreSQL database 
 
 5. Open `http://localhost:5080`.
 
-The app applies its EF Core migrations and additional idempotent PostgreSQL schema setup at startup. Back up the database before updating source or allowing schema changes. The current schema setup is a development transition, not a substitute for a reviewed production migration process.
+The app applies its EF Core migrations at startup. The repository includes an additive reconciliation migration for the legacy chat and specialist schema, but it has not yet been validated against a restored copy of the production backup. Back up the database and verify the migration against an isolated PostgreSQL copy before allowing it to run against any valuable database.
 
 Before a baseline schema or data update, create a custom-format PostgreSQL backup from the project directory:
 
@@ -54,6 +54,16 @@ The script prompts for the database password, verifies a local connection, refus
 - See the source-based [API inventory](./docs/API.md); it is not yet a versioned OpenAPI contract.
 - Chat presence and settings requests are demonstrated in [chat-presence.http](./MindSpaceSL.App/chat-presence.http).
 - The full endpoint implementation is currently in [Program.cs](./MindSpaceSL.App/Program.cs).
+
+## Tests
+
+Run the focused API integration tests from the repository root:
+
+```powershell
+dotnet test .\MindSpaceSL.sln
+```
+
+These tests use an isolated in-memory database. They do not verify PostgreSQL schema migrations or replace a restored-backup migration test.
 
 ## Prototype limitations
 

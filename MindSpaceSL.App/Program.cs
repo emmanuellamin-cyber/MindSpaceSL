@@ -18,6 +18,7 @@ var connectionString = builder.Configuration.GetConnectionString("MindSpace")
 
 builder.Services.AddDbContext<AppDb>(options =>
     options.UseNpgsql(connectionString));
+builder.Services.AddScoped<ChatSettingsService>();
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -818,39 +819,18 @@ app.MapGet("/api/chat/conversations", async (ClaimsPrincipal principal, UserMana
             referralId = c.ReferralId }).ToListAsync());
 });
 
-app.MapGet("/api/chat/settings", async (ClaimsPrincipal principal, UserManager<AppUser> users, AppDb db) =>
+app.MapGet("/api/chat/settings", async (ClaimsPrincipal principal, UserManager<AppUser> users,
+    ChatSettingsService settingsService, CancellationToken cancellationToken) =>
 {
     var user = await users.GetUserAsync(principal); if (user is null) return Results.Unauthorized();
-    var settings = await db.UserChatSettings.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == user.Id);
-    return Results.Ok(new
-    {
-        showOnlineStatus = settings?.ShowOnlineStatus ?? true,
-        showLastSeen = settings?.ShowLastSeen ?? true,
-        notificationsEnabled = settings?.NotificationsEnabled ?? false
-    });
+    return Results.Ok(await settingsService.GetAsync(user.Id, cancellationToken));
 });
 
 app.MapPut("/api/chat/settings", async (ChatSettingsIn input, ClaimsPrincipal principal,
-    UserManager<AppUser> users, AppDb db) =>
+    UserManager<AppUser> users, ChatSettingsService settingsService, CancellationToken cancellationToken) =>
 {
     var user = await users.GetUserAsync(principal); if (user is null) return Results.Unauthorized();
-    var settings = await db.UserChatSettings.FindAsync(user.Id);
-    if (settings is null)
-    {
-        settings = new UserChatSettings { UserId = user.Id };
-        db.UserChatSettings.Add(settings);
-    }
-
-    settings.ShowOnlineStatus = input.ShowOnlineStatus;
-    settings.ShowLastSeen = input.ShowLastSeen;
-    settings.NotificationsEnabled = input.NotificationsEnabled;
-    await db.SaveChangesAsync();
-    return Results.Ok(new
-    {
-        showOnlineStatus = settings.ShowOnlineStatus,
-        showLastSeen = settings.ShowLastSeen,
-        notificationsEnabled = settings.NotificationsEnabled
-    });
+    return Results.Ok(await settingsService.UpdateAsync(user.Id, input, cancellationToken));
 });
 
 app.MapGet("/api/chat/notifications", async (DateTimeOffset? sinceUtc, ClaimsPrincipal principal,
@@ -1310,7 +1290,77 @@ class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext<AppUser>(option
         modelBuilder.Entity<UserChatPresence>().ToTable("UserChatPresence").HasKey(x => x.UserId);
         modelBuilder.Entity<UserChatSettings>().ToTable("UserChatSettings").HasKey(x => x.UserId);
         modelBuilder.Entity<SafetyReport>().ToTable("SafetyReports");
-        modelBuilder.Entity<ProfessionalProfile>().HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+
+        var professionalProfiles = modelBuilder.Entity<ProfessionalProfile>();
+        professionalProfiles.Property(x => x.ProfessionalTitle).HasMaxLength(100);
+        professionalProfiles.Property(x => x.Specialty).HasMaxLength(160);
+        professionalProfiles.Property(x => x.Qualifications).HasMaxLength(500);
+        professionalProfiles.Property(x => x.LicenseNumber).HasMaxLength(120);
+        professionalProfiles.Property(x => x.Location).HasMaxLength(120);
+        professionalProfiles.Property(x => x.Languages).HasMaxLength(160);
+        professionalProfiles.Property(x => x.Bio).HasMaxLength(1200);
+        professionalProfiles.Property(x => x.VerificationStatus).HasMaxLength(30).HasDefaultValue("Pending");
+        professionalProfiles.Property(x => x.Available).HasDefaultValue(true);
+        professionalProfiles.HasIndex(x => x.UserId).IsUnique()
+            .HasDatabaseName("ProfessionalProfiles_UserId_key");
+        professionalProfiles.HasIndex(x => x.VerificationStatus);
+        professionalProfiles.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("ProfessionalProfiles_UserId_fkey");
+
+        var conversations = modelBuilder.Entity<ChatConversation>();
+        conversations.Property(x => x.Status).HasMaxLength(24).HasDefaultValue("Active");
+        conversations.HasIndex(x => x.ReferralId).IsUnique()
+            .HasDatabaseName("ChatConversations_ReferralId_key");
+        conversations.HasIndex(x => x.UserId);
+        conversations.HasIndex(x => x.ProfessionalUserId);
+        conversations.HasOne<Referral>().WithMany().HasForeignKey(x => x.ReferralId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("ChatConversations_ReferralId_fkey");
+        conversations.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("ChatConversations_UserId_fkey");
+        conversations.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ProfessionalUserId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("ChatConversations_ProfessionalUserId_fkey");
+
+        var messages = modelBuilder.Entity<ChatMessage>();
+        messages.Property(x => x.Body).HasColumnType("text");
+        messages.Property(x => x.Iv).HasMaxLength(64);
+        messages.Property(x => x.EncryptionVersion).HasDefaultValue(0);
+        messages.HasIndex(x => new { x.ConversationId, x.Id })
+            .HasDatabaseName("IX_ChatMessages_ConversationId_Id");
+        messages.HasIndex(x => new { x.CreatedUtc, x.Id })
+            .HasDatabaseName("IX_ChatMessages_CreatedUtc_Id");
+        messages.HasOne<ChatConversation>().WithMany().HasForeignKey(x => x.ConversationId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("ChatMessages_ConversationId_fkey");
+        messages.HasOne<AppUser>().WithMany().HasForeignKey(x => x.SenderUserId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("ChatMessages_SenderUserId_fkey");
+
+        var encryptionKeys = modelBuilder.Entity<UserEncryptionKey>();
+        encryptionKeys.Property(x => x.Fingerprint).HasMaxLength(128);
+        encryptionKeys.HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("UserEncryptionKeys_UserId_fkey");
+
+        modelBuilder.Entity<UserChatPresence>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("UserChatPresence_UserId_fkey");
+        modelBuilder.Entity<UserChatSettings>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("UserChatSettings_UserId_fkey");
+
+        modelBuilder.Entity<UserChatSettings>(settings =>
+        {
+            settings.Property(x => x.ShowOnlineStatus).HasDefaultValue(true);
+            settings.Property(x => x.ShowLastSeen).HasDefaultValue(true);
+            settings.Property(x => x.NotificationsEnabled).HasDefaultValue(false);
+        });
+
+        var safetyReports = modelBuilder.Entity<SafetyReport>();
+        safetyReports.Property(x => x.Category).HasMaxLength(80);
+        safetyReports.Property(x => x.Reason).HasMaxLength(500);
+        safetyReports.Property(x => x.Status).HasMaxLength(24).HasDefaultValue("Open");
+        safetyReports.HasIndex(x => new { x.Status, x.CreatedUtc });
+        safetyReports.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ReporterUserId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("SafetyReports_ReporterUserId_fkey");
+        safetyReports.HasOne<ChatConversation>().WithMany().HasForeignKey(x => x.ConversationId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("SafetyReports_ConversationId_fkey");
+        safetyReports.HasOne<ChatMessage>().WithMany().HasForeignKey(x => x.MessageId)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("SafetyReports_MessageId_fkey");
     }
 }
 
@@ -1544,4 +1594,8 @@ class AppDbFactory : Microsoft.EntityFrameworkCore.Design.IDesignTimeDbContextFa
         var options = new DbContextOptionsBuilder<AppDb>().UseNpgsql(cs).Options;
         return new AppDb(options);
     }
+}
+
+public partial class Program
+{
 }
