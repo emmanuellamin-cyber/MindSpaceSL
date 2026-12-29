@@ -2,7 +2,7 @@
 
 ## Completed in this pass
 
-- Established and pushed the initial Git baseline (`992b07b`) and a subsequent tested update (`ea7aa7b`) to the owner's GitHub repository. Changes from the current pass are not yet committed.
+- Established and pushed the initial baseline (`992b07b`) and subsequent Phase 1 updates through `66c87c7` to the owner's GitHub repository. This pass is validated and is being committed separately; the isolated database comparison is still pending.
 - Added a root `.gitignore` for build output, databases, backups and local secrets.
 - Replaced stale SQLite-oriented project README content with source-aligned PostgreSQL and Identity guidance; added a source-derived API inventory.
 - Made startup database initialization provider-aware: relational providers apply EF migrations, while non-relational test providers use `EnsureCreated`.
@@ -11,10 +11,15 @@
 - Made the reconciliation migration idempotent for existing tables/columns/indexes and explicitly non-reversible to avoid dropping legacy data.
 - Added a root `MindSpaceSL.sln` containing the web app and integration-test project, and extracted chat preference persistence into a focused service.
 - Extracted shared chat-conversation participant lookup into a service used by chat message, key, presence, close and safeguarding routes.
-- Added isolated API/configuration tests for unauthenticated access, settings persistence/isolation, professional-role restrictions, chat participant isolation, referral-list isolation and environment connection-string handling.
+- Extracted specialist referral response lifecycle into a service enforcing approved-profile, assigned-professional and pending-referral requirements.
+- Moved the EF context, entities, request contracts and design-time factory out of `Program.cs` into `Data`, `Models` and `Contracts`.
+- Moved Care, Circle, specialist/referral, chat/safeguarding and administrator route mappings into dedicated endpoint modules, leaving the root host responsible for application composition, Identity and middleware.
+- Added isolated API/configuration tests for unauthenticated access, settings persistence/isolation, professional/admin role restrictions, chat participant isolation, referral-list isolation, referral lifecycle, presence privacy, metadata-only notification polling, Circles membership visibility and environment connection-string handling.
 - Made explicit database configuration mandatory outside Development and disabled automatic migrations by default outside Development.
+- Added checked-in Staging and Production migration-startup settings; Development retains its code default of applying migrations at startup. Added a GitHub Actions build/test workflow.
+- Added a read-only PostgreSQL comparison script for aggregate table counts and column/index/constraint metadata between a pristine backup restore and the migrated test copy.
 - Found the user-created Desktop backup `mindspace_sl_phase1_backup.backup` and successfully listed its custom-format archive and extracted schema-only/migration-history metadata without restoring it or reading application table contents.
-- Verified application build, browser JavaScript syntax, backup script syntax, migration SQL generation, EF model/snapshot consistency, and nine automated tests.
+- Verified application build, browser JavaScript syntax, backup and comparison script syntax, migration SQL generation, EF model/snapshot consistency, and seventeen automated tests.
 
 ## Backup schema findings
 
@@ -52,15 +57,11 @@ After the backup succeeds, the live schema can be inspected read-only. Do not ru
 
 ## Test foundation
 
-The nine automated tests use isolated EF InMemory databases; the separate restored PostgreSQL copy was used for the migration and app-startup smoke test. The tests do not replace a PostgreSQL-backed endpoint suite. The test plan should also cover:
+The seventeen automated tests use isolated EF InMemory databases; the separate restored PostgreSQL copy was used for the migration and app-startup smoke test. The tests do not replace a PostgreSQL-backed endpoint suite. The remaining test plan should also cover:
 
-- account registration and login
-- default and privileged role authorization
-- referral participant assignment and response
-- chat participant read/write/close authorization
-- chat settings and presence privacy
-- circle membership/report permissions
-- metadata-only notification polling
+- specialist referral decline and unverified-specialist behavior
+- chat participant write/close/key authorization
+- Circle report and moderation permissions
 
 Run the current suite from the repository root:
 
@@ -68,12 +69,10 @@ Run the current suite from the repository root:
 dotnet test .\MindSpaceSL.sln
 ```
 
-The six integration tests use an isolated in-memory database and fictional accounts. The test project must not use the default `mindspace_sl` database or any real user data.
+The seventeen integration tests use an isolated in-memory database and fictional accounts. The test project must not use the default `mindspace_sl` database or any real user data.
 
 ## Remaining Phase 1 work
 
-- Compare aggregate data counts and schema metadata before and after the migration on the isolated copy.
+- Restore a pristine copy of the backup as `mindspace_phase1_baseline`, run `MindSpaceSL.App/Compare-MindSpace-TestDatabases.ps1`, and review the reported count/schema differences.
 - Keep the existing local database unchanged until that preservation comparison is complete.
-- Continue extracting API/business logic and persistence responsibilities from `Program.cs` in small tested steps.
-- Add focused tests for referral lifecycle, presence privacy, circles and notifications.
-- Document API contracts and separate development/staging/production configuration.
+- Replace/augment the source-derived API inventory with a versioned OpenAPI contract.

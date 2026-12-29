@@ -1,6 +1,8 @@
 # Current API inventory
 
-This inventory describes the routes currently implemented in `MindSpaceSL.App/Program.cs`. It is not yet a versioned OpenAPI contract. JSON request property names are case-insensitive in the current ASP.NET Core configuration.
+This inventory describes the routes currently implemented in `MindSpaceSL.App/Endpoints/` and the authentication/health routes in `MindSpaceSL.App/Program.cs`. It is not yet a versioned OpenAPI contract. JSON request property names are case-insensitive in the current ASP.NET Core configuration.
+
+The API currently runs in one ASP.NET Core application. Route handlers are being extracted into focused services, but this inventory is descriptive and is not a substitute for an OpenAPI contract.
 
 ## Authentication
 
@@ -16,6 +18,8 @@ The web app currently authenticates with an ASP.NET Identity cookie. Unless mark
 | POST | `/api/professionals/register` | Public; rate limited; creates a pending Professional account |
 
 Mobile bearer/OIDC authentication is not implemented. Do not treat the current cookie flow as the Android authentication contract.
+
+Cookie-authenticated API writes require a same-origin `Origin` or `Referer` header. Keep CSRF protection when a separate native bearer-authentication flow is designed.
 
 ## Care
 
@@ -81,3 +85,5 @@ Mobile bearer/OIDC authentication is not implemented. Do not treat the current c
 - The notification endpoint is for polling while a client is active. It does not send push notifications and does not register device tokens.
 - Presence and chat settings are persisted in the shared PostgreSQL database. The current web UI uses heartbeat/polling; no SignalR hub is implemented.
 - Chat payloads are subject to the experimental encryption limitations documented in `MindSpaceSL.App/MINDSPACE_CIRCLES_E2EE_SAFEGUARD_UPDATE.md`. This route inventory is not a security guarantee.
+- Referral response is restricted to the assigned, approved professional and a pending referral. Acceptance creates the conversation; subsequent actions are rejected.
+- Conversation message, key, presence, close and safeguarding routes check that the caller is a conversation participant.

@@ -1,0 +1,114 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+internal static class CareEndpoints
+{
+    public static void MapCareEndpoints(this WebApplication app)
+    {
+        app.MapGet("/api/dashboard",
+            async (ClaimsPrincipal principal, UserManager<AppUser> users, AppDb database) =>
+            {
+                var user = await users.GetUserAsync(principal);
+                if (user is null)
+                    return Results.Unauthorized();
+                return Results.Ok(new
+                {
+                    moodCheckIns = await database.Moods.CountAsync(entry => entry.UserId == user.Id),
+                    assessments = await database.Assessments.CountAsync(entry => entry.UserId == user.Id),
+                    activeMembers = await database.Members.CountAsync(member =>
+                        member.UserId == user.Id && member.Status == "Active"),
+                    referrals = await database.Referrals.CountAsync(referral => referral.UserId == user.Id),
+                    openReports = await database.Reports.CountAsync(report =>
+                        report.UserId == user.Id && report.Status == "Open"),
+                    circles = await database.Circles.CountAsync()
+                });
+            });
+
+        app.MapGet("/api/moods",
+            async (ClaimsPrincipal principal, UserManager<AppUser> users, AppDb database) =>
+            {
+                var user = await users.GetUserAsync(principal);
+                if (user is null)
+                    return Results.Unauthorized();
+                return Results.Ok(await database.Moods
+                    .Where(entry => entry.UserId == user.Id)
+                    .OrderByDescending(entry => entry.Created)
+                    .Take(100)
+                    .Select(entry => new
+                    {
+                        entry.Id,
+                        entry.Mood,
+                        entry.Score,
+                        entry.Note,
+                        entry.Created
+                    })
+                    .ToListAsync());
+            });
+
+        app.MapPost("/api/moods",
+            async (MoodIn input, ClaimsPrincipal principal, UserManager<AppUser> users, AppDb database) =>
+            {
+                var user = await users.GetUserAsync(principal);
+                if (user is null)
+                    return Results.Unauthorized();
+                if (input.Score < 1 || input.Score > 5 || string.IsNullOrWhiteSpace(input.Mood) ||
+                    input.Mood.Trim().Length > 40)
+                    return Results.BadRequest(new { error = "Choose a valid mood and score from 1 to 5." });
+
+                var mood = new MoodEntry
+                {
+                    UserId = user.Id,
+                    Mood = input.Mood.Trim(),
+                    Score = input.Score,
+                    Note = InputText.Cut(input.Note, 1000),
+                    Created = DateTime.UtcNow
+                };
+                database.Moods.Add(mood);
+                await database.SaveChangesAsync();
+                return Results.Ok(mood);
+            });
+
+        app.MapGet("/api/resources", async (string? language, AppDb database) =>
+        {
+            var query = database.Resources.AsQueryable();
+            if (!string.IsNullOrWhiteSpace(language))
+                query = query.Where(resource => resource.Language == language);
+            return await query.OrderBy(resource => resource.Category).ToListAsync();
+        });
+
+        app.MapPost("/api/assessments",
+            async (AssessmentIn input, ClaimsPrincipal principal,
+                UserManager<AppUser> users, AppDb database) =>
+            {
+                var user = await users.GetUserAsync(principal);
+                if (user is null)
+                    return Results.Unauthorized();
+                if (input.Answers is null || input.Answers.Length != 5 ||
+                    input.Answers.Any(answer => answer < 0 || answer > 3))
+                    return Results.BadRequest(new { error = "Answer all five questions." });
+
+                var score = input.Answers.Sum();
+                var assessment = new Assessment
+                {
+                    UserId = user.Id,
+                    Score = score,
+                    Created = DateTime.UtcNow,
+                    Interpretation = score <= 4
+                        ? "Lower reported distress"
+                        : score <= 9
+                            ? "Some reported distress"
+                            : "Higher reported distress"
+                };
+                database.Assessments.Add(assessment);
+                await database.SaveChangesAsync();
+                return Results.Ok(new
+                {
+                    assessment.Id,
+                    assessment.Score,
+                    assessment.Interpretation,
+                    notice = "This informal check-in is not a diagnosis, validated clinical assessment or safety test."
+                });
+            });
+    }
+}

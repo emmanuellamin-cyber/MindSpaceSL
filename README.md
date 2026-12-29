@@ -37,11 +37,22 @@ Prerequisites: the .NET 10 SDK and a PostgreSQL server. The PostgreSQL database 
 
 5. Open `http://localhost:5080`.
 
-In Development, the app applies EF Core migrations at startup by default. In Staging and Production, automatic migrations are disabled by default; apply migrations as an explicit deployment step before starting the app. You can override this with `Database__ApplyMigrationsAtStartup`, but enabling startup migrations in a shared production environment is not recommended.
+Development applies EF Core migrations at startup by default. The checked-in Staging and Production configurations disable automatic migrations; apply migrations as an explicit deployment step before starting the app. You can override this with `Database__ApplyMigrationsAtStartup`, but enabling startup migrations in a shared production environment is not recommended.
 
 Outside Development, startup requires an explicit database connection string. Configure `MINDSPACE_DB` or the standard .NET `ConnectionStrings__MindSpace` setting through your local secret manager or deployment secret store. Do not put credentials in committed settings files. The repository's additive reconciliation migration has been applied to a restored test copy and the app passed a startup/health smoke test there; aggregate pre/post data counts and a detailed schema diff remain to be checked before using it against a valuable database.
 
 The EF design-time factory used by `dotnet ef database update` reads `MINDSPACE_DB`; set it securely in the migration runner's environment when applying deployment migrations.
+
+## Database migration preservation check
+
+To compare the restored migration target with the original backup, restore a second copy of the backup into a new database named `mindspace_phase1_baseline`. Keep the already-migrated `mindspace_phase1_test` database. Then run the read-only comparison script from the app directory:
+
+```powershell
+Set-Location ".\MindSpaceSL.App"
+.\Compare-MindSpace-TestDatabases.ps1
+```
+
+The script prompts for PostgreSQL credentials, compares aggregate row counts for the Identity and application tables, and reports column/index/constraint metadata differences. It does not modify either database.
 
 Before a baseline schema or data update, create a custom-format PostgreSQL backup from the project directory:
 
@@ -57,7 +68,7 @@ The script prompts for the database password, verifies a local connection, refus
 - Most other API routes require a signed-in account; administrator and specialist routes have additional role checks.
 - See the source-based [API inventory](./docs/API.md); it is not yet a versioned OpenAPI contract.
 - Chat presence and settings requests are demonstrated in [chat-presence.http](./MindSpaceSL.App/chat-presence.http).
-- The full endpoint implementation is currently in [Program.cs](./MindSpaceSL.App/Program.cs).
+- The host and Identity setup are in [Program.cs](./MindSpaceSL.App/Program.cs). Care, Circle, specialist/referral, chat and administrator route groups are in the endpoint modules under `MindSpaceSL.App/Endpoints`; persistence models and contracts live in separate folders.
 
 ## Tests
 
@@ -67,7 +78,7 @@ Run the focused API integration tests from the repository root:
 dotnet test .\MindSpaceSL.sln
 ```
 
-The nine API/configuration tests use isolated in-memory databases. Separately, the migration was applied to a restored PostgreSQL test copy and the app returned healthy at `/api/health`. Neither check substitutes for comparing aggregate data counts and schema metadata before and after the migration.
+The seventeen API/configuration tests use isolated in-memory databases and run in GitHub Actions. Separately, the migration was applied to a restored PostgreSQL test copy and the app returned healthy at `/api/health`. Neither check substitutes for comparing aggregate data counts and schema metadata before and after the migration.
 
 ## Prototype limitations
 
