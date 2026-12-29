@@ -76,21 +76,27 @@ ORDER BY 1
 $credential = Get-Credential -UserName $Username -Message "PostgreSQL account for the two isolated Phase 1 test databases"
 $securePassword = $credential.GetNetworkCredential().Password
 $previousPgPassword = $env:PGPASSWORD
+$countSqlPath = $null
+$schemaSqlPath = $null
 try {
     $env:PGPASSWORD = $securePassword
+    $countSqlPath = [System.IO.Path]::GetTempFileName()
+    $schemaSqlPath = [System.IO.Path]::GetTempFileName()
+    [System.IO.File]::WriteAllText($countSqlPath, $countSql, [System.Text.Encoding]::ASCII)
+    [System.IO.File]::WriteAllText($schemaSqlPath, $schemaSql, [System.Text.Encoding]::ASCII)
     $results = @{}
 
     foreach ($database in $databaseNames) {
         $countOutput = & $psqlPath --no-psqlrc --no-password --host localhost --port 5432 `
             --username $credential.UserName --dbname $database --set ON_ERROR_STOP=1 `
-            --tuples-only --no-align --command $countSql
+            --tuples-only --no-align --file $countSqlPath
         if ($LASTEXITCODE -ne 0) {
             throw "Could not read aggregate counts from database '$database'."
         }
 
         $schemaOutput = & $psqlPath --no-psqlrc --no-password --host localhost --port 5432 `
             --username $credential.UserName --dbname $database --set ON_ERROR_STOP=1 `
-            --tuples-only --no-align --command $schemaSql
+            --tuples-only --no-align --file $schemaSqlPath
         if ($LASTEXITCODE -ne 0) {
             throw "Could not read schema metadata from database '$database'."
         }
@@ -155,6 +161,11 @@ finally {
     }
     else {
         $env:PGPASSWORD = $previousPgPassword
+    }
+    foreach ($sqlPath in @($countSqlPath, $schemaSqlPath)) {
+        if ($sqlPath -and (Test-Path -LiteralPath $sqlPath)) {
+            Remove-Item -LiteralPath $sqlPath -Force
+        }
     }
     $securePassword = $null
     $credential = $null
