@@ -124,6 +124,7 @@ internal sealed class ProfessionalProfile
     public string? VerificationReviewedByUserId { get; set; }
     public DateTime? VerificationReviewedUtc { get; set; }
     public bool Available { get; set; } = true;
+    public string TimeZoneId { get; set; } = "UTC";
     public DateTime CreatedUtc { get; set; }
 }
 
@@ -135,6 +136,29 @@ internal sealed class ProfessionalVerificationReview
     public string Status { get; set; } = "";
     public string? EvidenceReference { get; set; }
     public DateTime ReviewedUtc { get; set; }
+}
+
+internal sealed class AppointmentSlot
+{
+    public int Id { get; set; }
+    public int ProfessionalProfileId { get; set; }
+    public DateTimeOffset StartsAtUtc { get; set; }
+    public DateTimeOffset EndsAtUtc { get; set; }
+    public bool IsBooked { get; set; }
+    public DateTimeOffset CreatedUtc { get; set; }
+}
+
+internal sealed class Appointment
+{
+    public int Id { get; set; }
+    public int SlotId { get; set; }
+    public int ReferralId { get; set; }
+    public string UserId { get; set; } = "";
+    public string ProfessionalUserId { get; set; } = "";
+    public string Status { get; set; } = "Scheduled";
+    public DateTimeOffset CreatedUtc { get; set; }
+    public DateTimeOffset UpdatedUtc { get; set; }
+    public string? CancelledByUserId { get; set; }
 }
 
 internal sealed class ChatConversation
@@ -176,8 +200,8 @@ internal sealed class UserChatPresence
 internal sealed class UserChatSettings
 {
     public string UserId { get; set; } = "";
-    public bool ShowOnlineStatus { get; set; } = true;
-    public bool ShowLastSeen { get; set; } = true;
+    public bool ShowOnlineStatus { get; set; }
+    public bool ShowLastSeen { get; set; }
     public bool NotificationsEnabled { get; set; }
 }
 

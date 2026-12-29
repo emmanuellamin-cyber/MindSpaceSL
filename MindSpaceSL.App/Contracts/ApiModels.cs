@@ -30,6 +30,10 @@ internal sealed record ProfessionalRegisterIn(
     string Bio,
     string? VerificationEvidenceReference = null);
 internal sealed record EvidenceReferenceIn(string? EvidenceReference);
+internal sealed record TimeZoneIn(string TimeZoneId);
+internal sealed record AppointmentSlotIn(DateTimeOffset StartsAtUtc, DateTimeOffset EndsAtUtc);
+internal sealed record BookAppointmentIn(int ReferralId, int SlotId);
+internal sealed record RescheduleAppointmentIn(int SlotId);
 internal sealed record AvailabilityIn(bool Available);
 internal sealed record ReferralResponseIn(bool Accept);
 internal sealed record ChatMessageIn(string Body, string Iv, int EncryptionVersion);

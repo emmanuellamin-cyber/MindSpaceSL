@@ -15,6 +15,8 @@ internal sealed class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<ProfessionalProfile> ProfessionalProfiles => Set<ProfessionalProfile>();
     public DbSet<ProfessionalVerificationReview> ProfessionalVerificationReviews => Set<ProfessionalVerificationReview>();
+    public DbSet<AppointmentSlot> AppointmentSlots => Set<AppointmentSlot>();
+    public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<UserEncryptionKey> UserEncryptionKeys => Set<UserEncryptionKey>();
@@ -52,6 +54,7 @@ internal sealed class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext
         professionalProfiles.Property(x => x.Bio).HasMaxLength(1200);
         professionalProfiles.Property(x => x.VerificationStatus).HasMaxLength(30).HasDefaultValue("Pending");
         professionalProfiles.Property(x => x.Available).HasDefaultValue(true);
+        professionalProfiles.Property(x => x.TimeZoneId).HasMaxLength(100).HasDefaultValue("UTC");
         professionalProfiles.HasIndex(x => x.UserId).IsUnique()
             .HasDatabaseName("ProfessionalProfiles_UserId_key");
         professionalProfiles.HasIndex(x => x.VerificationStatus);
@@ -66,6 +69,39 @@ internal sealed class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext
         professionalReviews.HasOne<ProfessionalProfile>()
             .WithMany()
             .HasForeignKey(review => review.ProfessionalProfileId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        var appointmentSlots = modelBuilder.Entity<AppointmentSlot>();
+        appointmentSlots.ToTable("AppointmentSlots");
+        appointmentSlots.HasIndex(slot => new { slot.ProfessionalProfileId, slot.StartsAtUtc });
+        appointmentSlots.HasOne<ProfessionalProfile>()
+            .WithMany()
+            .HasForeignKey(slot => slot.ProfessionalProfileId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        var appointments = modelBuilder.Entity<Appointment>();
+        appointments.ToTable("Appointments");
+        appointments.Property(appointment => appointment.Status).HasMaxLength(24);
+        appointments.HasIndex(appointment => appointment.ReferralId)
+            .IsUnique()
+            .HasFilter("\"Status\" = 'Scheduled'")
+            .HasDatabaseName("IX_Appointments_ReferralId_Scheduled");
+        appointments.HasIndex(appointment => appointment.SlotId);
+        appointments.HasOne<AppointmentSlot>()
+            .WithMany()
+            .HasForeignKey(appointment => appointment.SlotId)
+            .OnDelete(DeleteBehavior.Restrict);
+        appointments.HasOne<Referral>()
+            .WithMany()
+            .HasForeignKey(appointment => appointment.ReferralId)
+            .OnDelete(DeleteBehavior.Cascade);
+        appointments.HasOne<AppUser>()
+            .WithMany()
+            .HasForeignKey(appointment => appointment.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+        appointments.HasOne<AppUser>()
+            .WithMany()
+            .HasForeignKey(appointment => appointment.ProfessionalUserId)
             .OnDelete(DeleteBehavior.Cascade);
 
         var conversations = modelBuilder.Entity<ChatConversation>();
@@ -106,8 +142,8 @@ internal sealed class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext
 
         modelBuilder.Entity<UserChatSettings>(settings =>
         {
-            settings.Property(x => x.ShowOnlineStatus).HasDefaultValue(true);
-            settings.Property(x => x.ShowLastSeen).HasDefaultValue(true);
+            settings.Property(x => x.ShowOnlineStatus).HasDefaultValue(false);
+            settings.Property(x => x.ShowLastSeen).HasDefaultValue(false);
             settings.Property(x => x.NotificationsEnabled).HasDefaultValue(false);
         });
 

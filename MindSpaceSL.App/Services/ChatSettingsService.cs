@@ -8,7 +8,7 @@ internal sealed class ChatSettingsService(AppDb database)
             .FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
 
         return settings is null
-            ? new ChatSettingsResponse(true, true, false)
+            ? new ChatSettingsResponse(false, false, false)
             : new ChatSettingsResponse(
                 settings.ShowOnlineStatus,
                 settings.ShowLastSeen,

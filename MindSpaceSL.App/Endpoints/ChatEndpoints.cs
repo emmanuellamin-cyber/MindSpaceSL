@@ -120,8 +120,8 @@ internal static class ChatEndpoints
                     .FirstOrDefaultAsync(candidate => candidate.UserId == peerId, cancellationToken);
                 var isActuallyOnline = presence is not null &&
                     presence.LastSeenUtc >= DateTimeOffset.UtcNow.AddSeconds(-60);
-                var showOnlineStatus = settings?.ShowOnlineStatus ?? true;
-                var showLastSeen = settings?.ShowLastSeen ?? true;
+                var showOnlineStatus = settings?.ShowOnlineStatus ?? false;
+                var showLastSeen = settings?.ShowLastSeen ?? false;
                 var isOnline = isActuallyOnline && showOnlineStatus;
 
                 return Results.Ok(new

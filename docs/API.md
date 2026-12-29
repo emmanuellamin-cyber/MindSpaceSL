@@ -69,6 +69,16 @@ Cookie-authenticated API writes require a same-origin `Origin` or `Referer` head
 | PATCH | `/api/professional/availability` | Update `Available` |
 | GET | `/api/professional/referrals` | Approved professional's assigned referrals |
 | POST | `/api/professional/referrals/{id}/respond` | Accept/decline with `Accept`; accepting creates a conversation |
+| PUT | `/api/professional/time-zone` | Set the approved specialist's IANA time-zone identifier |
+| POST | `/api/professional/availability-slots` | Create a future UTC slot returned with the specialist's time zone |
+| GET | `/api/professional/availability-slots` | List the specialist's slots |
+| DELETE | `/api/professional/availability-slots/{id}` | Remove an unbooked slot without appointment history |
+| GET | `/api/professionals/{id}/availability-slots` | Read open slots for an approved, available specialist |
+| POST | `/api/appointments` | Book an open slot for the caller's accepted referral; conflicts return `409` |
+| GET | `/api/my/appointments` | List the caller's appointments |
+| GET | `/api/professional/appointments` | List appointments assigned to the approved specialist |
+| POST | `/api/appointments/{id}/cancel` | Client cancels a scheduled appointment at least 24 hours ahead |
+| PUT | `/api/appointments/{id}/reschedule` | Client moves a scheduled appointment at least 24 hours ahead |
 | GET | `/api/admin/professionals` | Admin lists specialist applications |
 | PATCH | `/api/admin/professionals/{id}/verification` | Admin updates `Status` to Approved, Rejected or Pending |
 | GET | `/api/admin/professionals/{id}/reviews` | Admin reads the specialist's verification decision audit history |
@@ -80,7 +90,7 @@ Cookie-authenticated API writes require a same-origin `Origin` or `Referer` head
 |---|---|---|
 | GET | `/api/chat/conversations` | List conversations for the signed-in participant |
 | GET | `/api/chat/settings` | Read chat privacy/notification preferences |
-| PUT | `/api/chat/settings` | Set `ShowOnlineStatus`, `ShowLastSeen`, `NotificationsEnabled` |
+| PUT | `/api/chat/settings` | Set `ShowOnlineStatus`, `ShowLastSeen`, `NotificationsEnabled` (online/last-seen hidden by default) |
 | PUT | `/api/chat/presence` | Update the signed-in user's presence heartbeat |
 | GET | `/api/chat/conversations/{id}/presence` | Read permitted peer presence |
 | GET | `/api/chat/notifications?sinceUtc={timestamp}` | Poll metadata for new incoming messages; no message body is returned |

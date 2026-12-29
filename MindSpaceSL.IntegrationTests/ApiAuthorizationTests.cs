@@ -238,7 +238,7 @@ public sealed class ApiAuthorizationTests
         Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
 
         var defaults = await client.GetFromJsonAsync<ChatSettings>("/api/chat/settings");
-        Assert.Equal(new ChatSettings(true, true, false), defaults);
+        Assert.Equal(new ChatSettings(false, false, false), defaults);
 
         var update = await client.PutAsJsonAsync("/api/chat/settings", new ChatSettings(false, false, true));
         Assert.True(update.StatusCode == HttpStatusCode.OK,
@@ -279,7 +279,7 @@ public sealed class ApiAuthorizationTests
         Assert.Equal(HttpStatusCode.OK, secondRegistration.StatusCode);
 
         var secondUserSettings = await secondClient.GetFromJsonAsync<ChatSettings>("/api/chat/settings");
-        Assert.Equal(new ChatSettings(true, true, false), secondUserSettings);
+        Assert.Equal(new ChatSettings(false, false, false), secondUserSettings);
     }
 
     [Fact]
@@ -401,6 +401,102 @@ public sealed class ApiAuthorizationTests
         var deniedHistory = await outsiderClient.GetAsync(
             $"/api/admin/professionals/{profileId}/reviews");
         Assert.Equal(HttpStatusCode.Forbidden, deniedHistory.StatusCode);
+    }
+
+    [Fact]
+    public async Task AppointmentBookingPreventsDoubleBookingAndHonorsCancellationWindow()
+    {
+        using var factory = new TestApplicationFactory();
+        using var professionalClient = factory.CreateClient();
+        using var firstClient = factory.CreateClient();
+        using var secondClient = factory.CreateClient();
+        var professionalId = await RegisterProfessionalAsync(
+            factory,
+            professionalClient,
+            "Booking Specialist",
+            "booking-specialist@example.test");
+        var firstUserId = await RegisterUserAsync(firstClient, "First Client", "first-client@example.test");
+        var secondUserId = await RegisterUserAsync(secondClient, "Second Client", "second-client@example.test");
+        var firstReferralId = await CreateReferralAsync(factory, firstUserId, professionalId, "Accepted");
+        var secondReferralId = await CreateReferralAsync(factory, secondUserId, professionalId, "Accepted");
+
+        var timeZone = await professionalClient.PutAsJsonAsync(
+            "/api/professional/time-zone",
+            new { timeZoneId = "Africa/Freetown" });
+        Assert.Equal(HttpStatusCode.OK, timeZone.StatusCode);
+
+        var startsAtUtc = DateTimeOffset.UtcNow.AddDays(2);
+        var endsAtUtc = startsAtUtc.AddMinutes(45);
+        var slotResponse = await professionalClient.PostAsJsonAsync(
+            "/api/professional/availability-slots",
+            new { startsAtUtc, endsAtUtc });
+        Assert.Equal(HttpStatusCode.Created, slotResponse.StatusCode);
+        using var slotJson = JsonDocument.Parse(await slotResponse.Content.ReadAsStringAsync());
+        var slotId = slotJson.RootElement.GetProperty("id").GetInt32();
+
+        var firstBooking = await firstClient.PostAsJsonAsync("/api/appointments", new
+        {
+            referralId = firstReferralId,
+            slotId
+        });
+        Assert.Equal(HttpStatusCode.Created, firstBooking.StatusCode);
+        using var appointmentJson = JsonDocument.Parse(await firstBooking.Content.ReadAsStringAsync());
+        var appointmentId = appointmentJson.RootElement.GetProperty("id").GetInt32();
+
+        var conflictingBooking = await secondClient.PostAsJsonAsync("/api/appointments", new
+        {
+            referralId = secondReferralId,
+            slotId
+        });
+        Assert.Equal(HttpStatusCode.Conflict, conflictingBooking.StatusCode);
+
+        var rescheduleSlotStart = DateTimeOffset.UtcNow.AddDays(3);
+        var rescheduleSlot = await professionalClient.PostAsJsonAsync(
+            "/api/professional/availability-slots",
+            new
+            {
+                startsAtUtc = rescheduleSlotStart,
+                endsAtUtc = rescheduleSlotStart.AddMinutes(45)
+            });
+        Assert.Equal(HttpStatusCode.Created, rescheduleSlot.StatusCode);
+        using var rescheduleSlotJson = JsonDocument.Parse(await rescheduleSlot.Content.ReadAsStringAsync());
+        var rescheduleSlotId = rescheduleSlotJson.RootElement.GetProperty("id").GetInt32();
+
+        var reschedule = await firstClient.PutAsJsonAsync(
+            $"/api/appointments/{appointmentId}/reschedule",
+            new { slotId = rescheduleSlotId });
+        Assert.Equal(HttpStatusCode.OK, reschedule.StatusCode);
+
+        var cancel = await firstClient.PostAsync($"/api/appointments/{appointmentId}/cancel", content: null);
+        Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
+
+        var secondBooking = await secondClient.PostAsJsonAsync("/api/appointments", new
+        {
+            referralId = secondReferralId,
+            slotId
+        });
+        Assert.Equal(HttpStatusCode.Created, secondBooking.StatusCode);
+
+        var nearTermReferralId = await CreateReferralAsync(factory, firstUserId, professionalId, "Accepted");
+        var nearTermStart = DateTimeOffset.UtcNow.AddHours(23);
+        var nearTermSlot = await professionalClient.PostAsJsonAsync(
+            "/api/professional/availability-slots",
+            new { startsAtUtc = nearTermStart, endsAtUtc = nearTermStart.AddMinutes(45) });
+        Assert.Equal(HttpStatusCode.Created, nearTermSlot.StatusCode);
+        using var nearTermSlotJson = JsonDocument.Parse(await nearTermSlot.Content.ReadAsStringAsync());
+        var nearTermSlotId = nearTermSlotJson.RootElement.GetProperty("id").GetInt32();
+        var nearTermBooking = await firstClient.PostAsJsonAsync("/api/appointments", new
+        {
+            referralId = nearTermReferralId,
+            slotId = nearTermSlotId
+        });
+        Assert.Equal(HttpStatusCode.Created, nearTermBooking.StatusCode);
+        using var nearTermAppointmentJson = JsonDocument.Parse(await nearTermBooking.Content.ReadAsStringAsync());
+        var nearTermAppointmentId = nearTermAppointmentJson.RootElement.GetProperty("id").GetInt32();
+        var lateCancellation = await firstClient.PostAsync(
+            $"/api/appointments/{nearTermAppointmentId}/cancel",
+            content: null);
+        Assert.Equal(HttpStatusCode.Conflict, lateCancellation.StatusCode);
     }
 
     [Fact]
@@ -663,6 +759,32 @@ public sealed class ApiAuthorizationTests
     }
 
     [Fact]
+    public async Task PresenceIsHiddenWhenPeerHasNotOptedIn()
+    {
+        using var factory = new TestApplicationFactory();
+        using var ownerClient = factory.CreateClient();
+        using var peerClient = factory.CreateClient();
+        var ownerId = await RegisterUserAsync(ownerClient, "Private Presence Owner", "private-owner@example.test");
+        var peerId = await RegisterUserAsync(peerClient, "Private Presence Peer", "private-peer@example.test");
+        var conversationId = await CreateConversationAsync(factory, ownerId, peerId);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var database = scope.ServiceProvider.GetRequiredService<AppDb>();
+            database.UserChatPresence.Add(new UserChatPresence
+            {
+                UserId = peerId,
+                LastSeenUtc = DateTimeOffset.UtcNow
+            });
+            await database.SaveChangesAsync();
+        }
+
+        var presence = await ownerClient.GetFromJsonAsync<PresenceSummary>(
+            $"/api/chat/conversations/{conversationId}/presence");
+        Assert.Equal(new PresenceSummary(false, null, true), presence);
+    }
+
+    [Fact]
     public async Task NotificationPollingReturnsMessageMetadataWithoutMessageBody()
     {
         using var factory = new TestApplicationFactory();
@@ -847,7 +969,8 @@ public sealed class ApiAuthorizationTests
     private static async Task<int> CreateReferralAsync(
         TestApplicationFactory factory,
         string ownerId,
-        string professionalId)
+        string professionalId,
+        string status = "Pending")
     {
         using var scope = factory.Services.CreateScope();
         var database = scope.ServiceProvider.GetRequiredService<AppDb>();
@@ -858,7 +981,7 @@ public sealed class ApiAuthorizationTests
             Contact = "Email",
             Reason = "Fictional referral for integration testing.",
             Consent = true,
-            Status = "Pending",
+            Status = status,
             Created = DateTime.UtcNow
         };
         database.Referrals.Add(referral);

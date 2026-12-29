@@ -470,6 +470,7 @@ app.MapProfessionalEndpoints();
 app.MapChatEndpoints();
 app.MapAdminEndpoints();
 app.MapResourceAdminEndpoints();
+app.MapAppointmentEndpoints();
 
 if (app.Environment.IsDevelopment())
 {
