@@ -11,9 +11,10 @@
 - Made the reconciliation migration idempotent for existing tables/columns/indexes and explicitly non-reversible to avoid dropping legacy data.
 - Added a root `MindSpaceSL.sln` containing the web app and integration-test project, and extracted chat preference persistence into a focused service.
 - Extracted shared chat-conversation participant lookup into a service used by chat message, key, presence, close and safeguarding routes.
-- Added isolated API integration tests for unauthenticated access, settings persistence/isolation, professional-role restrictions, chat participant isolation and referral-list isolation.
+- Added isolated API/configuration tests for unauthenticated access, settings persistence/isolation, professional-role restrictions, chat participant isolation, referral-list isolation and environment connection-string handling.
+- Made explicit database configuration mandatory outside Development and disabled automatic migrations by default outside Development.
 - Found the user-created Desktop backup `mindspace_sl_phase1_backup.backup` and successfully listed its custom-format archive and extracted schema-only/migration-history metadata without restoring it or reading application table contents.
-- Verified application build, browser JavaScript syntax, backup script syntax, migration SQL generation, EF model/snapshot consistency, and six API integration tests.
+- Verified application build, browser JavaScript syntax, backup script syntax, migration SQL generation, EF model/snapshot consistency, and nine automated tests.
 
 ## Backup schema findings
 
@@ -22,6 +23,8 @@ The verified archive's migration-history table contains only `20261216183810_Ini
 This confirms schema evolution was split between EF migration history and startup SQL. The user restored the archive to the isolated `mindspace_phase1_test` database, applied the reconciliation migration successfully, and confirmed the app returned a healthy response when started against that copy. Backup restoration and a migration/startup smoke test are therefore confirmed; aggregate data-count comparison and a detailed post-migration schema diff have not been performed.
 
 The current EF reconciliation migration is generated from the updated model and is idempotent for the observed legacy schema. SQL generation and model/snapshot checks pass. It has been applied only to the isolated test copy, not to the existing local database. Do not apply it to a valuable database until schema and data preservation are independently confirmed.
+
+In Development, migrations apply at startup by default. Other environments require an explicit connection string and do not apply migrations at startup unless `Database__ApplyMigrationsAtStartup` is explicitly enabled. Prefer a controlled deployment migration step.
 
 ## Database baseline
 
@@ -49,7 +52,7 @@ After the backup succeeds, the live schema can be inspected read-only. Do not ru
 
 ## Test foundation
 
-The six API tests use an isolated EF InMemory database; the separate restored PostgreSQL copy was used for the migration and app-startup smoke test. The tests do not replace a PostgreSQL-backed endpoint suite. The test plan should also cover:
+The nine automated tests use isolated EF InMemory databases; the separate restored PostgreSQL copy was used for the migration and app-startup smoke test. The tests do not replace a PostgreSQL-backed endpoint suite. The test plan should also cover:
 
 - account registration and login
 - default and privileged role authorization
@@ -72,5 +75,5 @@ The six integration tests use an isolated in-memory database and fictional accou
 - Compare aggregate data counts and schema metadata before and after the migration on the isolated copy.
 - Keep the existing local database unchanged until that preservation comparison is complete.
 - Continue extracting API/business logic and persistence responsibilities from `Program.cs` in small tested steps.
-- Add focused tests for authorization, referral lifecycle, presence privacy, circles and notifications.
+- Add focused tests for referral lifecycle, presence privacy, circles and notifications.
 - Document API contracts and separate development/staging/production configuration.

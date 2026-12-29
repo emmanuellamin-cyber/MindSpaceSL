@@ -12,9 +12,11 @@ using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 // One PostgreSQL database for application data and ASP.NET Core Identity.
-var connectionString = builder.Configuration.GetConnectionString("MindSpace")
-    ?? Environment.GetEnvironmentVariable("MINDSPACE_DB")
-    ?? "Host=localhost;Port=5432;Database=mindspace;Username=mindspace_app;Password=CHANGE_ME";
+var connectionString = DatabaseConfiguration.ResolveConnectionString(
+    builder.Configuration,
+    builder.Environment);
+var applyMigrationsAtStartup = builder.Configuration.GetValue<bool?>("Database:ApplyMigrationsAtStartup")
+    ?? builder.Environment.IsDevelopment();
 
 builder.Services.AddDbContext<AppDb>(options =>
     options.UseNpgsql(connectionString));
@@ -189,7 +191,16 @@ using (var scope = app.Services.CreateScope())
 
     if (db.Database.IsRelational())
     {
-        await db.Database.MigrateAsync();
+        if (applyMigrationsAtStartup)
+        {
+            await db.Database.MigrateAsync();
+        }
+        else
+        {
+            app.Logger.LogInformation(
+                "Automatic database migrations are disabled in {Environment}; apply migrations before starting the application.",
+                builder.Environment.EnvironmentName);
+        }
     }
     else
     {

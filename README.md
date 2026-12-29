@@ -37,7 +37,11 @@ Prerequisites: the .NET 10 SDK and a PostgreSQL server. The PostgreSQL database 
 
 5. Open `http://localhost:5080`.
 
-The app applies its EF Core migrations at startup. The repository includes an additive reconciliation migration for the legacy chat and specialist schema, but it has not yet been validated against a restored copy of the production backup. Back up the database and verify the migration against an isolated PostgreSQL copy before allowing it to run against any valuable database.
+In Development, the app applies EF Core migrations at startup by default. In Staging and Production, automatic migrations are disabled by default; apply migrations as an explicit deployment step before starting the app. You can override this with `Database__ApplyMigrationsAtStartup`, but enabling startup migrations in a shared production environment is not recommended.
+
+Outside Development, startup requires an explicit database connection string. Configure `MINDSPACE_DB` or the standard .NET `ConnectionStrings__MindSpace` setting through your local secret manager or deployment secret store. Do not put credentials in committed settings files. The repository's additive reconciliation migration has been applied to a restored test copy and the app passed a startup/health smoke test there; aggregate pre/post data counts and a detailed schema diff remain to be checked before using it against a valuable database.
+
+The EF design-time factory used by `dotnet ef database update` reads `MINDSPACE_DB`; set it securely in the migration runner's environment when applying deployment migrations.
 
 Before a baseline schema or data update, create a custom-format PostgreSQL backup from the project directory:
 
@@ -63,7 +67,7 @@ Run the focused API integration tests from the repository root:
 dotnet test .\MindSpaceSL.sln
 ```
 
-These tests use an isolated in-memory database. They do not verify PostgreSQL schema migrations or replace a restored-backup migration test.
+The nine API/configuration tests use isolated in-memory databases. Separately, the migration was applied to a restored PostgreSQL test copy and the app returned healthy at `/api/health`. Neither check substitutes for comparing aggregate data counts and schema metadata before and after the migration.
 
 ## Prototype limitations
 
@@ -76,9 +80,9 @@ These tests use an isolated in-memory database. They do not verify PostgreSQL sc
 
 ## Recommended next milestones
 
-1. Establish version control and a verified database backup; inspect the live schema against the migration history without changing production data.
-2. Consolidate schema changes into reviewed EF Core migrations and add isolated automated tests.
-3. Document and stabilize API contracts, service boundaries, environment configuration and authorization.
+1. Finish Phase 1 by verifying test-copy data/schema preservation, continuing focused service extraction, and documenting deploy-time migration/configuration procedures.
+2. Stabilize and version the API contract and expand PostgreSQL-backed endpoint coverage.
+3. Then begin Phase 2: complete the shared backend services and permission checks needed by web and Android.
 4. Design native Android authentication and device-specific notification registration; add FCM only after the backend flow is tested.
 5. Build the .NET MAUI client against the shared API.
 6. Complete independent security, privacy, cryptographic and safeguarding reviews before any controlled pilot.
