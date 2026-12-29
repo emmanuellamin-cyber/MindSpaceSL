@@ -2,7 +2,7 @@
 
 ## Completed in this pass
 
-- Established and pushed the initial baseline (`992b07b`) and subsequent Phase 1 updates through `66c87c7` to the owner's GitHub repository. This pass is validated and is being committed separately; the isolated database comparison is still pending.
+- Established and pushed the baseline and Phase 1 updates through `6879850` to the owner's GitHub repository. The isolated database preservation comparison is complete.
 - Added a root `.gitignore` for build output, databases, backups and local secrets.
 - Replaced stale SQLite-oriented project README content with source-aligned PostgreSQL and Identity guidance; added a source-derived API inventory.
 - Made startup database initialization provider-aware: relational providers apply EF migrations, while non-relational test providers use `EnsureCreated`.
@@ -26,9 +26,9 @@
 
 The verified archive's migration-history table contains only `20261216183810_InitialPostgresSchema` (`ProductVersion` `8.0.11`). The initial migration source creates the core Identity, care, Circles, professional demo, referral, report and resource tables. The backup schema also contains later tables and columns created by the application's raw startup DDL: `ProfessionalProfiles`, `ChatConversations`, `ChatMessages`, `UserEncryptionKeys`, `UserChatPresence`, `UserChatSettings`, `SafetyReports`, `Reports.PostId` and `Referrals.AssignedProfessionalUserId`.
 
-This confirms schema evolution was split between EF migration history and startup SQL. The user restored the archive to the isolated `mindspace_phase1_test` database, applied the reconciliation migration successfully, and confirmed the app returned a healthy response when started against that copy. Backup restoration and a migration/startup smoke test are therefore confirmed; aggregate data-count comparison and a detailed post-migration schema diff have not been performed.
+This confirms schema evolution was split between EF migration history and startup SQL. The user restored the archive to the isolated `mindspace_phase1_test` database, applied the reconciliation migration successfully, and confirmed the app returned a healthy response when started against that copy. On 2026-12-29, the pristine `mindspace_phase1_baseline` restore was compared with the migrated test copy: aggregate row counts matched for all 23 tracked Identity/application tables, and no column, index or constraint metadata differences were reported. This is an aggregate/schema comparison, not a row-by-row content comparison.
 
-The current EF reconciliation migration is generated from the updated model and is idempotent for the observed legacy schema. SQL generation and model/snapshot checks pass. It has been applied only to the isolated test copy, not to the existing local database. Do not apply it to a valuable database until schema and data preservation are independently confirmed.
+The current EF reconciliation migration is generated from the updated model and is idempotent for the observed legacy schema. SQL generation and model/snapshot checks pass. It has been applied only to the isolated test copy, not to the existing local database. The existing local database remains untouched; any future deployment still requires its own verified backup and controlled migration plan.
 
 In Development, migrations apply at startup by default. Other environments require an explicit connection string and do not apply migrations at startup unless `Database__ApplyMigrationsAtStartup` is explicitly enabled. Prefer a controlled deployment migration step.
 
@@ -52,13 +52,14 @@ After the backup succeeds, the live schema can be inspected read-only. Do not ru
 - Identify every table/column/index introduced by startup SQL: `ProfessionalProfiles`, `ChatConversations`, `ChatMessages`, `UserEncryptionKeys`, `SafetyReports`, `UserChatPresence`, `UserChatSettings`, `AssignedProfessionalUserId`, and `Reports.PostId`.
 - Determine whether the live migration history matches the migration assembly.
 - A copy was restored into the isolated `mindspace_phase1_test` database, and the reconciliation migration and app startup were tested there.
-- Verify existing data counts and representative records, not real sensitive data.
-- Compare pre/post migration aggregate counts and schema metadata on the isolated copy.
+- Aggregate counts and schema metadata were compared on the isolated baseline and migrated copies; counts matched and no schema differences were reported.
 - Generate and review a migration plan before it changes the live database.
 
 ## Test foundation
 
-The nineteen automated tests use isolated EF InMemory databases; the separate restored PostgreSQL copy was used for the migration and app-startup smoke test. The tests do not replace a PostgreSQL-backed endpoint suite. The remaining test plan should also cover:
+The nineteen automated tests use isolated EF InMemory databases; the separate restored PostgreSQL copy was used for the migration and app-startup smoke test. The tests do not replace a PostgreSQL-backed endpoint suite.
+
+Recommended follow-up test coverage (not a blocker for the Phase 1 foundation):
 
 - specialist referral decline and unverified-specialist behavior
 - chat participant write/close/key authorization
@@ -72,7 +73,6 @@ dotnet test .\MindSpaceSL.sln
 
 The nineteen integration tests use an isolated in-memory database and fictional accounts. The test project must not use the default `mindspace_sl` database or any real user data.
 
-## Remaining Phase 1 work
+## Phase 1 status
 
-- Restore a pristine copy of the backup as `mindspace_phase1_baseline`, run `MindSpaceSL.App/Compare-MindSpace-TestDatabases.ps1`, and review the reported count/schema differences.
-- Keep the existing local database unchanged until that preservation comparison is complete.
+Phase 1 foundation and its defined preservation checks are complete. Phase 2 can begin. The Phase 1 work did not apply migrations to the existing local database.
