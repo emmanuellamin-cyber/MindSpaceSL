@@ -14,6 +14,8 @@ internal sealed record ReportUpdate(string Status, int? HidePostId);
 
 internal sealed record RegisterIn(string DisplayName, string Email, string Password);
 internal sealed record LoginIn(string Email, string Password);
+internal sealed record MobileRefreshIn(string RefreshToken);
+internal sealed record ProfileUpdateIn(string? DisplayName);
 internal sealed record ProfessionalRegisterIn(
     string DisplayName,
     string Email,

@@ -14,12 +14,16 @@ The web app currently authenticates with an ASP.NET Identity cookie. Unless mark
 | POST | `/api/auth/login` | Public; rate limited |
 | POST | `/api/auth/logout` | Public |
 | GET | `/api/auth/me` | Signed-in account |
+| PATCH | `/api/auth/profile` | Signed-in account updates their own display name |
 | GET | `/api/health` | Public |
 | POST | `/api/professionals/register` | Public; rate limited; creates a pending Professional account |
+| POST | `/api/mobile/auth/register` | Public; rate limited; registers Android account and issues bearer tokens |
+| POST | `/api/mobile/auth/login` | Public; rate limited; issues Android bearer and refresh tokens |
+| POST | `/api/mobile/auth/refresh` | Public; rate limited; rotates valid Android bearer and refresh tokens |
 
-Mobile bearer/OIDC authentication is not implemented. Do not treat the current cookie flow as the Android authentication contract.
+Android bearer authentication is available through the `/api/mobile/auth/*` routes. OIDC is not implemented; do not treat these framework-protected tokens as JWT/OIDC tokens.
 
-Cookie-authenticated API writes require a same-origin `Origin` or `Referer` header. Keep CSRF protection when a separate native bearer-authentication flow is designed.
+Cookie-authenticated API writes require a same-origin `Origin` or `Referer` header. Android bearer requests are separate and do not use browser cookies. The current Android token path uses ASP.NET Core Identity's protected opaque tokens, not JWT/OIDC; access tokens expire after 15 minutes and refresh tokens after 14 days. Use HTTPS in all non-Development environments. Production deployments must persist and protect ASP.NET Core Data Protection keys and share the key ring across instances. Review token storage and device logout/revocation requirements before public production deployment.
 
 ## Care
 

@@ -40,6 +40,8 @@ public sealed class ApiAuthorizationTests
         Assert.True(paths.EnumerateObject().Count() >= 35);
         Assert.True(paths.TryGetProperty("/api/health", out _));
         Assert.True(paths.TryGetProperty("/api/auth/login", out _));
+        Assert.True(paths.TryGetProperty("/api/mobile/auth/login", out _));
+        Assert.True(paths.TryGetProperty("/api/auth/profile", out _));
         Assert.True(paths.TryGetProperty("/api/circles/{id}/join", out _));
         Assert.True(paths.TryGetProperty("/api/chat/settings", out _));
         Assert.True(paths.TryGetProperty("/api/admin/professionals", out _));
@@ -60,6 +62,119 @@ public sealed class ApiAuthorizationTests
         });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AndroidBearerTokenCanAuthenticateWithoutCookieOrOrigin()
+    {
+        using var factory = new TestApplicationFactory();
+        using var registrationClient = factory.CreateClient();
+        registrationClient.DefaultRequestHeaders.Add("Origin", "http://localhost");
+
+        var registration = await registrationClient.PostAsJsonAsync("/api/auth/register", new
+        {
+            displayName = "Mobile User",
+            email = "mobile-auth@example.test",
+            password = "Test@Password123"
+        });
+        Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
+
+        using var mobileClient = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            HandleCookies = false
+        });
+        var login = await mobileClient.PostAsJsonAsync("/api/mobile/auth/login", new
+        {
+            email = "mobile-auth@example.test",
+            password = "Test@Password123"
+        });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+
+        using var tokenResponse = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
+        var accessToken = tokenResponse.RootElement.GetProperty("accessToken").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(accessToken));
+        Assert.False(string.IsNullOrWhiteSpace(
+            tokenResponse.RootElement.GetProperty("refreshToken").GetString()));
+
+        mobileClient.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+        var settings = await mobileClient.GetAsync("/api/chat/settings");
+        Assert.Equal(HttpStatusCode.OK, settings.StatusCode);
+
+        var refresh = await mobileClient.PostAsJsonAsync("/api/mobile/auth/refresh", new
+        {
+            refreshToken = tokenResponse.RootElement.GetProperty("refreshToken").GetString()
+        });
+        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+        using var refreshedTokens = JsonDocument.Parse(await refresh.Content.ReadAsStringAsync());
+        Assert.False(string.IsNullOrWhiteSpace(
+            refreshedTokens.RootElement.GetProperty("accessToken").GetString()));
+    }
+
+    [Fact]
+    public async Task SignedInUserCanUpdateOwnProfile()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("Origin", "http://localhost");
+
+        var registration = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            displayName = "Original Name",
+            email = "profile-update@example.test",
+            password = "Test@Password123"
+        });
+        Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
+
+        var update = await client.PatchAsJsonAsync("/api/auth/profile", new
+        {
+            displayName = "Updated Name"
+        });
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+
+        var profile = await client.GetFromJsonAsync<JsonElement>("/api/auth/me");
+        Assert.Equal("Updated Name", profile.GetProperty("displayName").GetString());
+    }
+
+    [Fact]
+    public async Task MobileBearerLoginRejectsInvalidCredentials()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            HandleCookies = false
+        });
+
+        var response = await client.PostAsJsonAsync("/api/mobile/auth/login", new
+        {
+            email = "missing@example.test",
+            password = "Wrong@Password123"
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AndroidRegistrationReturnsBearerTokensWithoutCookie()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            HandleCookies = false
+        });
+
+        var response = await client.PostAsJsonAsync("/api/mobile/auth/register", new
+        {
+            displayName = "New Mobile User",
+            email = "new-mobile@example.test",
+            password = "Test@Password123"
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var tokens = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.False(string.IsNullOrWhiteSpace(tokens.RootElement.GetProperty("accessToken").GetString()));
+        Assert.False(string.IsNullOrWhiteSpace(tokens.RootElement.GetProperty("refreshToken").GetString()));
+        Assert.False(response.Headers.Contains("Set-Cookie"));
     }
 
     [Fact]

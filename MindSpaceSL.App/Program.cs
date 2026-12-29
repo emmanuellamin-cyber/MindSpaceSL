@@ -1,6 +1,7 @@
 
 using System.Security.Claims;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -50,7 +51,7 @@ builder.Services.AddRateLimiter(options =>
 // --------------------------------------------------
 
 builder.Services
-    .AddIdentity<AppUser, IdentityRole>(options =>
+    .AddIdentityApiEndpoints<AppUser>(options =>
     {
         options.User.RequireUniqueEmail = true;
 
@@ -64,7 +65,14 @@ builder.Services
         options.Lockout.DefaultLockoutTimeSpan =
             TimeSpan.FromMinutes(15);
     })
+    .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<AppDb>();
+
+builder.Services.Configure<BearerTokenOptions>(IdentityConstants.BearerScheme, options =>
+{
+    options.BearerTokenExpiration = TimeSpan.FromMinutes(15);
+    options.RefreshTokenExpiration = TimeSpan.FromDays(14);
+});
 
 // Authentication cookie configuration
 builder.Services.ConfigureApplicationCookie(options =>
@@ -118,7 +126,11 @@ app.Use(async (context, next) =>
          HttpMethods.IsPut(context.Request.Method) ||
          HttpMethods.IsPatch(context.Request.Method) ||
          HttpMethods.IsDelete(context.Request.Method));
-    if (isApiWrite)
+    var isMobileAuthRequest = context.Request.Path.StartsWithSegments("/api/mobile/auth");
+    var hasBearerAuthorization = context.Request.Headers.Authorization
+        .ToString()
+        .StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase);
+    if (isApiWrite && !isMobileAuthRequest && !hasBearerAuthorization)
     {
         // Browser writes must carry a same-origin Origin header. If a browser
         // omits it, accept only a same-origin Referer as a fallback.
@@ -150,6 +162,7 @@ app.Use(async (context, next) =>
 
     if (path.StartsWithSegments("/api") &&
         !path.StartsWithSegments("/api/auth") &&
+        !path.StartsWithSegments("/api/mobile/auth") &&
         !path.StartsWithSegments("/api/professionals/register") &&
         !path.Equals("/api/health"))
     {
@@ -436,6 +449,8 @@ app.MapGet("/api/auth/me",
         roles = await users.GetRolesAsync(user)
     });
 });
+
+app.MapAccountEndpoints();
 
 // --------------------------------------------------
 // HEALTH CHECK
