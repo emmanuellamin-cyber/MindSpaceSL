@@ -49,6 +49,40 @@ public sealed class ChatSettingsApiTests
         Assert.Equal(new ChatSettings(false, false, true), saved);
     }
 
+    [Fact]
+    public async Task ChatSettingsAreIsolatedBetweenUsers()
+    {
+        using var factory = new TestApplicationFactory();
+        using var firstClient = factory.CreateClient();
+        firstClient.DefaultRequestHeaders.Add("Origin", "http://localhost");
+
+        var firstRegistration = await firstClient.PostAsJsonAsync("/api/auth/register", new
+        {
+            displayName = "First User",
+            email = "first-chat-settings@example.test",
+            password = "Test@Password123"
+        });
+        Assert.Equal(HttpStatusCode.OK, firstRegistration.StatusCode);
+
+        var update = await firstClient.PutAsJsonAsync(
+            "/api/chat/settings",
+            new ChatSettings(false, false, true));
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+
+        using var secondClient = factory.CreateClient();
+        secondClient.DefaultRequestHeaders.Add("Origin", "http://localhost");
+        var secondRegistration = await secondClient.PostAsJsonAsync("/api/auth/register", new
+        {
+            displayName = "Second User",
+            email = "second-chat-settings@example.test",
+            password = "Test@Password123"
+        });
+        Assert.Equal(HttpStatusCode.OK, secondRegistration.StatusCode);
+
+        var secondUserSettings = await secondClient.GetFromJsonAsync<ChatSettings>("/api/chat/settings");
+        Assert.Equal(new ChatSettings(true, true, false), secondUserSettings);
+    }
+
     private sealed record ChatSettings(bool ShowOnlineStatus, bool ShowLastSeen, bool NotificationsEnabled);
 
     private sealed class TestApplicationFactory : WebApplicationFactory<Program>

@@ -10,7 +10,7 @@
 - Added EF model configuration and an additive `ReconcileLegacySchema` migration for the legacy chat, specialist, presence/settings, and safety schema, plus the previously raw-SQL-created columns.
 - Made the reconciliation migration idempotent for existing tables/columns/indexes and explicitly non-reversible to avoid dropping legacy data.
 - Added a root `MindSpaceSL.sln` containing the web app and integration-test project, and extracted chat preference persistence into a focused service.
-- Added an isolated integration-test project. Tests verify chat settings are protected by authentication and that a signed-in user can read defaults and persist changed preferences.
+- Added an isolated integration-test project. Tests verify chat settings are protected by authentication, that a signed-in user can read defaults and persist changed preferences, and that preferences remain isolated between accounts.
 - Found the user-created Desktop backup `mindspace_sl_phase1_backup.backup` and successfully listed its custom-format archive and extracted schema-only/migration-history metadata without restoring it or reading application table contents.
 - Verified application build, browser JavaScript syntax, backup script syntax, migration SQL generation, EF model/snapshot consistency, and the focused integration tests.
 
