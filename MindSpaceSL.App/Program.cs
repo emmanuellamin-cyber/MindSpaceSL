@@ -469,6 +469,7 @@ app.MapCircleEndpoints();
 app.MapProfessionalEndpoints();
 app.MapChatEndpoints();
 app.MapAdminEndpoints();
+app.MapResourceAdminEndpoints();
 
 if (app.Environment.IsDevelopment())
 {

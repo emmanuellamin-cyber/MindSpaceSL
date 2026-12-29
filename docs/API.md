@@ -32,7 +32,10 @@ Cookie-authenticated API writes require a same-origin `Origin` or `Referer` head
 | GET | `/api/dashboard` | Signed-in user's dashboard summary |
 | GET | `/api/moods` | Current user's check-ins |
 | POST | `/api/moods` | Save `Mood`, `Score`, optional `Note` |
-| GET | `/api/resources` | Read coping resources |
+| GET | `/api/resources?language={language}` | Read published coping resources, optionally filtered by language |
+| GET | `/api/admin/resources` | Admin lists resources, drafts and audit metadata |
+| POST | `/api/admin/resources` | Admin creates a draft and records author/time |
+| PATCH | `/api/admin/resources/{id}` | Admin updates content or publication state and records editor/time |
 | POST | `/api/assessments` | Submit `Answers` (five integer answers) |
 
 ## Circles

@@ -31,6 +31,7 @@ internal sealed class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext
         modelBuilder.Entity<UserChatPresence>().ToTable("UserChatPresence").HasKey(x => x.UserId);
         modelBuilder.Entity<UserChatSettings>().ToTable("UserChatSettings").HasKey(x => x.UserId);
         modelBuilder.Entity<SafetyReport>().ToTable("SafetyReports");
+        modelBuilder.Entity<Resource>().Property(resource => resource.IsPublished).HasDefaultValue(true);
 
         var professionalProfiles = modelBuilder.Entity<ProfessionalProfile>();
         professionalProfiles.Property(x => x.ProfessionalTitle).HasMaxLength(100);

@@ -71,10 +71,21 @@ internal static class CareEndpoints
 
         app.MapGet("/api/resources", async (string? language, AppDb database) =>
         {
-            var query = database.Resources.AsQueryable();
+            var query = database.Resources.AsNoTracking().Where(resource => resource.IsPublished);
             if (!string.IsNullOrWhiteSpace(language))
                 query = query.Where(resource => resource.Language == language);
-            return await query.OrderBy(resource => resource.Category).ToListAsync();
+            return await query.OrderBy(resource => resource.Category)
+                .ThenBy(resource => resource.Title)
+                .Select(resource => new
+                {
+                    resource.Id,
+                    resource.Title,
+                    resource.Category,
+                    resource.Language,
+                    resource.Body,
+                    resource.Duration
+                })
+                .ToListAsync();
         });
 
         app.MapPost("/api/assessments",

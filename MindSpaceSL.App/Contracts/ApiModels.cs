@@ -34,6 +34,14 @@ internal sealed record ChatPublicKeyIn(string PublicKey, string Fingerprint);
 internal sealed record ChatSettingsIn(bool ShowOnlineStatus, bool ShowLastSeen, bool NotificationsEnabled);
 internal sealed record CircleCreateIn(string Name, string Category, string Description, string Language, int Capacity);
 internal sealed record CircleManageIn(string? Name, string? Description, bool? IsOpen);
+internal sealed record ResourceCreateIn(string Title, string Category, string Language, string Body, string Duration);
+internal sealed record ResourceUpdateIn(
+    string? Title,
+    string? Category,
+    string? Language,
+    string? Body,
+    string? Duration,
+    bool? IsPublished);
 internal sealed record SafetyReportIn(
     int ConversationId,
     long MessageId,

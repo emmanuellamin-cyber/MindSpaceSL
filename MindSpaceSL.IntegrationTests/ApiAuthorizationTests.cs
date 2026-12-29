@@ -45,6 +45,7 @@ public sealed class ApiAuthorizationTests
         Assert.True(paths.TryGetProperty("/api/circles/{id}/join", out _));
         Assert.True(paths.TryGetProperty("/api/chat/settings", out _));
         Assert.True(paths.TryGetProperty("/api/admin/professionals", out _));
+        Assert.True(paths.TryGetProperty("/api/admin/resources", out _));
     }
 
     [Fact]
@@ -259,6 +260,45 @@ public sealed class ApiAuthorizationTests
         var response = await client.GetAsync("/api/admin/insights");
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ResourceDraftsAreHiddenUntilAnAdministratorPublishesThem()
+    {
+        using var factory = new TestApplicationFactory();
+        using var adminClient = factory.CreateClient();
+        using var userClient = factory.CreateClient();
+        await RegisterAdminAsync(factory, adminClient, "Resource Admin", "resource-admin@example.test");
+        await RegisterUserAsync(userClient, "Resource Reader", "resource-reader@example.test");
+
+        var create = await adminClient.PostAsJsonAsync("/api/admin/resources", new
+        {
+            title = "Grounding exercise",
+            category = "Wellness",
+            language = "en",
+            body = "A short grounding exercise.",
+            duration = "5 minutes"
+        });
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        using var created = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
+        var resourceId = created.RootElement.GetProperty("id").GetInt32();
+        Assert.False(created.RootElement.GetProperty("isPublished").GetBoolean());
+
+        var hiddenResources = await userClient.GetFromJsonAsync<JsonElement[]>("/api/resources");
+        Assert.DoesNotContain(hiddenResources!, resource =>
+            resource.GetProperty("title").GetString() == "Grounding exercise");
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await userClient.GetAsync("/api/admin/resources")).StatusCode);
+
+        var publish = await adminClient.PatchAsJsonAsync($"/api/admin/resources/{resourceId}", new
+        {
+            isPublished = true
+        });
+        Assert.Equal(HttpStatusCode.OK, publish.StatusCode);
+
+        var publishedResources = await userClient.GetFromJsonAsync<JsonElement[]>("/api/resources");
+        Assert.Contains(publishedResources!, resource =>
+            resource.GetProperty("title").GetString() == "Grounding exercise");
     }
 
     [Fact]
@@ -624,6 +664,31 @@ public sealed class ApiAuthorizationTests
 
         var registeredUser = await response.Content.ReadFromJsonAsync<RegisteredUser>();
         return registeredUser?.Id ?? throw new InvalidOperationException("Registration response did not include a user id.");
+    }
+
+    private static async Task RegisterAdminAsync(
+        TestApplicationFactory factory,
+        HttpClient client,
+        string name,
+        string email)
+    {
+        var userId = await RegisterUserAsync(client, name, email);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+            var user = await users.FindByIdAsync(userId)
+                ?? throw new InvalidOperationException("Registered admin test user was not found.");
+            var roleResult = await users.AddToRoleAsync(user, "Admin");
+            Assert.True(roleResult.Succeeded, "Could not assign the admin role in the test database.");
+        }
+
+        await client.PostAsync("/api/auth/logout", content: null);
+        var login = await client.PostAsJsonAsync("/api/auth/login", new
+        {
+            email,
+            password = "Test@Password123"
+        });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
     }
 
     private static async Task<string> RegisterProfessionalAsync(

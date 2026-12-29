@@ -24,6 +24,11 @@ internal sealed class Resource
     public string Language { get; set; } = "";
     public string Body { get; set; } = "";
     public string Duration { get; set; } = "";
+    public bool IsPublished { get; set; } = true;
+    public DateTime? CreatedUtc { get; set; }
+    public DateTime? UpdatedUtc { get; set; }
+    public string? CreatedByUserId { get; set; }
+    public string? UpdatedByUserId { get; set; }
 }
 
 internal sealed class Assessment
