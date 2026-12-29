@@ -275,6 +275,39 @@ namespace MindSpaceSL.App.Migrations
                     b.ToTable("Posts");
                 });
 
+            modelBuilder.Entity("JournalEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "UpdatedUtc");
+
+                    b.ToTable("Journals");
+                });
+
             modelBuilder.Entity("Member", b =>
                 {
                     b.Property<int>("Id")
@@ -557,6 +590,15 @@ namespace MindSpaceSL.App.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("VerificationEvidenceReference")
+                        .HasColumnType("text");
+
+                    b.Property<string>("VerificationReviewedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("VerificationReviewedUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("VerificationStatus")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -573,6 +615,40 @@ namespace MindSpaceSL.App.Migrations
                     b.HasIndex("VerificationStatus");
 
                     b.ToTable("ProfessionalProfiles", (string)null);
+                });
+
+            modelBuilder.Entity("ProfessionalVerificationReview", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("EvidenceReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("ProfessionalProfileId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ReviewedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReviewerUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfessionalProfileId", "ReviewedUtc");
+
+                    b.ToTable("ProfessionalVerificationReviews", (string)null);
                 });
 
             modelBuilder.Entity("Referral", b =>
@@ -867,6 +943,15 @@ namespace MindSpaceSL.App.Migrations
                         .HasConstraintName("ChatMessages_SenderUserId_fkey");
                 });
 
+            modelBuilder.Entity("JournalEntry", b =>
+                {
+                    b.HasOne("AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -928,6 +1013,15 @@ namespace MindSpaceSL.App.Migrations
                         .HasConstraintName("ProfessionalProfiles_UserId_fkey");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ProfessionalVerificationReview", b =>
+                {
+                    b.HasOne("ProfessionalProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SafetyReport", b =>

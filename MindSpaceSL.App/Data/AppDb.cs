@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 internal sealed class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext<AppUser>(options)
 {
     public DbSet<MoodEntry> Moods => Set<MoodEntry>();
+    public DbSet<JournalEntry> Journals => Set<JournalEntry>();
     public DbSet<Resource> Resources => Set<Resource>();
     public DbSet<Assessment> Assessments => Set<Assessment>();
     public DbSet<Circle> Circles => Set<Circle>();
@@ -13,6 +14,7 @@ internal sealed class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext
     public DbSet<Referral> Referrals => Set<Referral>();
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<ProfessionalProfile> ProfessionalProfiles => Set<ProfessionalProfile>();
+    public DbSet<ProfessionalVerificationReview> ProfessionalVerificationReviews => Set<ProfessionalVerificationReview>();
     public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<UserEncryptionKey> UserEncryptionKeys => Set<UserEncryptionKey>();
@@ -32,6 +34,13 @@ internal sealed class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext
         modelBuilder.Entity<UserChatSettings>().ToTable("UserChatSettings").HasKey(x => x.UserId);
         modelBuilder.Entity<SafetyReport>().ToTable("SafetyReports");
         modelBuilder.Entity<Resource>().Property(resource => resource.IsPublished).HasDefaultValue(true);
+        modelBuilder.Entity<JournalEntry>()
+            .HasIndex(entry => new { entry.UserId, entry.UpdatedUtc });
+        modelBuilder.Entity<JournalEntry>()
+            .HasOne<AppUser>()
+            .WithMany()
+            .HasForeignKey(entry => entry.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         var professionalProfiles = modelBuilder.Entity<ProfessionalProfile>();
         professionalProfiles.Property(x => x.ProfessionalTitle).HasMaxLength(100);
@@ -48,6 +57,16 @@ internal sealed class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext
         professionalProfiles.HasIndex(x => x.VerificationStatus);
         professionalProfiles.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade).HasConstraintName("ProfessionalProfiles_UserId_fkey");
+
+        var professionalReviews = modelBuilder.Entity<ProfessionalVerificationReview>();
+        professionalReviews.ToTable("ProfessionalVerificationReviews");
+        professionalReviews.Property(review => review.Status).HasMaxLength(30);
+        professionalReviews.Property(review => review.EvidenceReference).HasMaxLength(500);
+        professionalReviews.HasIndex(review => new { review.ProfessionalProfileId, review.ReviewedUtc });
+        professionalReviews.HasOne<ProfessionalProfile>()
+            .WithMany()
+            .HasForeignKey(review => review.ProfessionalProfileId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         var conversations = modelBuilder.Entity<ChatConversation>();
         conversations.Property(x => x.Status).HasMaxLength(24).HasDefaultValue("Active");

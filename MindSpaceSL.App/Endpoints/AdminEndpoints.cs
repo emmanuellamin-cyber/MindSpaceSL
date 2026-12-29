@@ -56,25 +56,78 @@ internal static class AdminEndpoints
                     profile.Specialty,
                     profile.Qualifications,
                     profile.LicenseNumber,
+                    profile.VerificationEvidenceReference,
                     profile.Location,
                     profile.Languages,
                     profile.Bio,
                     profile.VerificationStatus,
+                    profile.VerificationReviewedByUserId,
+                    profile.VerificationReviewedUtc,
                     profile.CreatedUtc
                 })
                 .ToListAsync());
 
+        app.MapGet("/api/admin/professionals/{id:int}/reviews",
+            async (int id, AppDb database, CancellationToken cancellationToken) =>
+                await database.ProfessionalVerificationReviews.AsNoTracking()
+                    .Where(review => review.ProfessionalProfileId == id)
+                    .OrderByDescending(review => review.ReviewedUtc)
+                    .Select(review => new
+                    {
+                        review.Id,
+                        review.Status,
+                        review.EvidenceReference,
+                        review.ReviewerUserId,
+                        review.ReviewedUtc
+                    })
+                    .ToListAsync(cancellationToken));
+
         app.MapPatch("/api/admin/professionals/{id:int}/verification",
-            async (int id, VerificationIn input, AppDb database) =>
+            async (
+                int id,
+                VerificationIn input,
+                ClaimsPrincipal principal,
+                UserManager<AppUser> users,
+                AppDb database,
+                CancellationToken cancellationToken) =>
             {
-                var profile = await database.ProfessionalProfiles.FindAsync(id);
+                var profile = await database.ProfessionalProfiles.FindAsync([id], cancellationToken);
                 if (profile is null)
                     return Results.NotFound();
                 if (input.Status is not ("Approved" or "Rejected" or "Pending"))
                     return Results.BadRequest(new { error = "Choose Approved, Rejected or Pending." });
+                if (input.EvidenceReference is not null &&
+                    (string.IsNullOrWhiteSpace(input.EvidenceReference) ||
+                     input.EvidenceReference.Trim().Length > 500))
+                    return Results.BadRequest(new { error = "Provide a valid secure evidence reference." });
+                var evidenceReference = input.EvidenceReference?.Trim()
+                    ?? profile.VerificationEvidenceReference;
+                if (input.Status == "Approved" && string.IsNullOrWhiteSpace(evidenceReference))
+                    return Results.BadRequest(new { error = "An evidence reference is required before approving a specialist." });
+                var reviewer = await users.GetUserAsync(principal);
+                if (reviewer is null)
+                    return Results.Unauthorized();
+
+                profile.VerificationEvidenceReference = evidenceReference;
                 profile.VerificationStatus = input.Status;
-                await database.SaveChangesAsync();
-                return Results.Ok(new { profile.Id, profile.VerificationStatus });
+                profile.VerificationReviewedByUserId = reviewer.Id;
+                profile.VerificationReviewedUtc = DateTime.UtcNow;
+                database.ProfessionalVerificationReviews.Add(new ProfessionalVerificationReview
+                {
+                    ProfessionalProfileId = profile.Id,
+                    ReviewerUserId = reviewer.Id,
+                    Status = input.Status,
+                    EvidenceReference = evidenceReference,
+                    ReviewedUtc = profile.VerificationReviewedUtc.Value
+                });
+                await database.SaveChangesAsync(cancellationToken);
+                return Results.Ok(new
+                {
+                    profile.Id,
+                    profile.VerificationStatus,
+                    profile.VerificationReviewedByUserId,
+                    profile.VerificationReviewedUtc
+                });
             });
 
         app.MapGet("/api/admin/reports", async (AppDb database) =>

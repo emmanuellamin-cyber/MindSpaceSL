@@ -69,6 +69,126 @@ internal static class CareEndpoints
                 return Results.Ok(mood);
             });
 
+        app.MapGet("/api/journals",
+            async (ClaimsPrincipal principal, UserManager<AppUser> users,
+                AppDb database, CancellationToken cancellationToken) =>
+            {
+                var user = await users.GetUserAsync(principal);
+                if (user is null)
+                    return Results.Unauthorized();
+                return Results.Ok(await database.Journals.AsNoTracking()
+                    .Where(entry => entry.UserId == user.Id)
+                    .OrderByDescending(entry => entry.UpdatedUtc)
+                    .Take(100)
+                    .Select(entry => new
+                    {
+                        entry.Id,
+                        entry.Title,
+                        entry.Body,
+                        entry.CreatedUtc,
+                        entry.UpdatedUtc
+                    })
+                    .ToListAsync(cancellationToken));
+            });
+
+        app.MapPost("/api/journals",
+            async (JournalIn input, ClaimsPrincipal principal, UserManager<AppUser> users,
+                AppDb database, CancellationToken cancellationToken) =>
+            {
+                var user = await users.GetUserAsync(principal);
+                if (user is null)
+                    return Results.Unauthorized();
+                if (!IsValidJournal(input))
+                    return Results.BadRequest(new { error = "Provide a title up to 120 characters and an entry up to 20,000 characters." });
+
+                var now = DateTimeOffset.UtcNow;
+                var entry = new JournalEntry
+                {
+                    UserId = user.Id,
+                    Title = input.Title.Trim(),
+                    Body = input.Body.Trim(),
+                    CreatedUtc = now,
+                    UpdatedUtc = now
+                };
+                database.Journals.Add(entry);
+                await database.SaveChangesAsync(cancellationToken);
+                return Results.Created($"/api/journals/{entry.Id}", new
+                {
+                    entry.Id,
+                    entry.Title,
+                    entry.Body,
+                    entry.CreatedUtc,
+                    entry.UpdatedUtc
+                });
+            });
+
+        app.MapGet("/api/journals/{id:int}",
+            async (int id, ClaimsPrincipal principal, UserManager<AppUser> users,
+                AppDb database, CancellationToken cancellationToken) =>
+            {
+                var user = await users.GetUserAsync(principal);
+                if (user is null)
+                    return Results.Unauthorized();
+                var entry = await database.Journals.AsNoTracking()
+                    .Where(candidate => candidate.Id == id && candidate.UserId == user.Id)
+                    .Select(candidate => new
+                    {
+                        candidate.Id,
+                        candidate.Title,
+                        candidate.Body,
+                        candidate.CreatedUtc,
+                        candidate.UpdatedUtc
+                    })
+                    .FirstOrDefaultAsync(cancellationToken);
+                return entry is null ? Results.NotFound() : Results.Ok(entry);
+            });
+
+        app.MapPut("/api/journals/{id:int}",
+            async (int id, JournalIn input, ClaimsPrincipal principal,
+                UserManager<AppUser> users, AppDb database, CancellationToken cancellationToken) =>
+            {
+                var user = await users.GetUserAsync(principal);
+                if (user is null)
+                    return Results.Unauthorized();
+                if (!IsValidJournal(input))
+                    return Results.BadRequest(new { error = "Provide a title up to 120 characters and an entry up to 20,000 characters." });
+                var entry = await database.Journals.FirstOrDefaultAsync(
+                    candidate => candidate.Id == id && candidate.UserId == user.Id,
+                    cancellationToken);
+                if (entry is null)
+                    return Results.NotFound();
+
+                entry.Title = input.Title.Trim();
+                entry.Body = input.Body.Trim();
+                entry.UpdatedUtc = DateTimeOffset.UtcNow;
+                await database.SaveChangesAsync(cancellationToken);
+                return Results.Ok(new
+                {
+                    entry.Id,
+                    entry.Title,
+                    entry.Body,
+                    entry.CreatedUtc,
+                    entry.UpdatedUtc
+                });
+            });
+
+        app.MapDelete("/api/journals/{id:int}",
+            async (int id, ClaimsPrincipal principal, UserManager<AppUser> users,
+                AppDb database, CancellationToken cancellationToken) =>
+            {
+                var user = await users.GetUserAsync(principal);
+                if (user is null)
+                    return Results.Unauthorized();
+                var entry = await database.Journals.FirstOrDefaultAsync(
+                    candidate => candidate.Id == id && candidate.UserId == user.Id,
+                    cancellationToken);
+                if (entry is null)
+                    return Results.NotFound();
+                database.Journals.Remove(entry);
+                await database.SaveChangesAsync(cancellationToken);
+                return Results.NoContent();
+            });
+
         app.MapGet("/api/resources", async (string? language, AppDb database) =>
         {
             var query = database.Resources.AsNoTracking().Where(resource => resource.IsPublished);
@@ -122,4 +242,10 @@ internal static class CareEndpoints
                 });
             });
     }
+
+    private static bool IsValidJournal(JournalIn input) =>
+        !string.IsNullOrWhiteSpace(input.Title) &&
+        input.Title.Trim().Length <= 120 &&
+        !string.IsNullOrWhiteSpace(input.Body) &&
+        input.Body.Trim().Length <= 20000;
 }

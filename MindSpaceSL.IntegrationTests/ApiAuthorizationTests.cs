@@ -42,6 +42,8 @@ public sealed class ApiAuthorizationTests
         Assert.True(paths.TryGetProperty("/api/auth/login", out _));
         Assert.True(paths.TryGetProperty("/api/mobile/auth/login", out _));
         Assert.True(paths.TryGetProperty("/api/auth/profile", out _));
+        Assert.True(paths.TryGetProperty("/api/journals", out _));
+        Assert.True(paths.TryGetProperty("/api/journals/{id}", out _));
         Assert.True(paths.TryGetProperty("/api/circles/{id}/join", out _));
         Assert.True(paths.TryGetProperty("/api/chat/settings", out _));
         Assert.True(paths.TryGetProperty("/api/admin/professionals", out _));
@@ -135,6 +137,48 @@ public sealed class ApiAuthorizationTests
 
         var profile = await client.GetFromJsonAsync<JsonElement>("/api/auth/me");
         Assert.Equal("Updated Name", profile.GetProperty("displayName").GetString());
+    }
+
+    [Fact]
+    public async Task JournalEntriesArePrivateAndOwnerCanUpdateAndDelete()
+    {
+        using var factory = new TestApplicationFactory();
+        using var ownerClient = factory.CreateClient();
+        using var otherClient = factory.CreateClient();
+        await RegisterUserAsync(ownerClient, "Journal Owner", "journal-owner@example.test");
+        await RegisterUserAsync(otherClient, "Journal Reader", "journal-reader@example.test");
+
+        var create = await ownerClient.PostAsJsonAsync("/api/journals", new
+        {
+            title = "A private note",
+            body = "Fictional test journal entry."
+        });
+        Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+        using var created = JsonDocument.Parse(await create.Content.ReadAsStringAsync());
+        var entryId = created.RootElement.GetProperty("id").GetInt32();
+
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await otherClient.GetAsync($"/api/journals/{entryId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await otherClient.PutAsJsonAsync($"/api/journals/{entryId}", new
+            {
+                title = "Unauthorized edit",
+                body = "This must not overwrite the owner's note."
+            })).StatusCode);
+        var otherEntries = await otherClient.GetFromJsonAsync<JsonElement[]>("/api/journals");
+        Assert.Empty(otherEntries!);
+
+        var update = await ownerClient.PutAsJsonAsync($"/api/journals/{entryId}", new
+        {
+            title = "Updated private note",
+            body = "Owner-only update."
+        });
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+
+        var delete = await ownerClient.DeleteAsync($"/api/journals/{entryId}");
+        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+        var ownerEntries = await ownerClient.GetFromJsonAsync<JsonElement[]>("/api/journals");
+        Assert.Empty(ownerEntries!);
     }
 
     [Fact]
@@ -299,6 +343,64 @@ public sealed class ApiAuthorizationTests
         var publishedResources = await userClient.GetFromJsonAsync<JsonElement[]>("/api/resources");
         Assert.Contains(publishedResources!, resource =>
             resource.GetProperty("title").GetString() == "Grounding exercise");
+    }
+
+    [Fact]
+    public async Task SpecialistApprovalRequiresEvidenceAndEveryDecisionIsAudited()
+    {
+        using var factory = new TestApplicationFactory();
+        using var adminClient = factory.CreateClient();
+        using var outsiderClient = factory.CreateClient();
+        using var specialistClient = factory.CreateClient();
+        await RegisterAdminAsync(factory, adminClient, "Verification Admin", "verification-admin@example.test");
+        await RegisterUserAsync(outsiderClient, "Ordinary User", "verification-outsider@example.test");
+        var specialistId = await RegisterUserAsync(
+            specialistClient,
+            "Pending Specialist",
+            "pending-specialist@example.test");
+
+        int profileId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var database = scope.ServiceProvider.GetRequiredService<AppDb>();
+            var profile = new ProfessionalProfile
+            {
+                UserId = specialistId,
+                ProfessionalTitle = "Test specialist",
+                Specialty = "Wellbeing",
+                Qualifications = "Fictional test qualification",
+                Location = "Freetown",
+                Languages = "English",
+                Bio = "Fictional test profile.",
+                VerificationStatus = "Pending",
+                Available = true,
+                CreatedUtc = DateTime.UtcNow
+            };
+            database.ProfessionalProfiles.Add(profile);
+            await database.SaveChangesAsync();
+            profileId = profile.Id;
+        }
+
+        var missingEvidence = await adminClient.PatchAsJsonAsync(
+            $"/api/admin/professionals/{profileId}/verification",
+            new { status = "Approved" });
+        Assert.Equal(HttpStatusCode.BadRequest, missingEvidence.StatusCode);
+
+        var approval = await adminClient.PatchAsJsonAsync(
+            $"/api/admin/professionals/{profileId}/verification",
+            new { status = "Approved", evidenceReference = "secure-evidence://case-123" });
+        Assert.Equal(HttpStatusCode.OK, approval.StatusCode);
+
+        var decisionHistory = await adminClient.GetFromJsonAsync<JsonElement[]>(
+            $"/api/admin/professionals/{profileId}/reviews");
+        var review = Assert.Single(decisionHistory!);
+        Assert.Equal("Approved", review.GetProperty("status").GetString());
+        Assert.Equal("secure-evidence://case-123", review.GetProperty("evidenceReference").GetString());
+        Assert.True(review.TryGetProperty("reviewerUserId", out _));
+
+        var deniedHistory = await outsiderClient.GetAsync(
+            $"/api/admin/professionals/{profileId}/reviews");
+        Assert.Equal(HttpStatusCode.Forbidden, deniedHistory.StatusCode);
     }
 
     [Fact]
@@ -642,6 +744,16 @@ public sealed class ApiAuthorizationTests
             $"/api/circles/{circleId}/posts",
             new { nickname = "Ignored nickname", body = "Fictional member post" });
         Assert.Equal(HttpStatusCode.OK, post.StatusCode);
+        using var postPayload = JsonDocument.Parse(await post.Content.ReadAsStringAsync());
+        Assert.Equal("TestMember", postPayload.RootElement.GetProperty("nickname").GetString());
+        Assert.False(postPayload.RootElement.TryGetProperty("userId", out _));
+        using (var scope = factory.Services.CreateScope())
+        {
+            var database = scope.ServiceProvider.GetRequiredService<AppDb>();
+            var storedPost = await database.Posts.SingleAsync(post => post.CircleId == circleId);
+            Assert.NotNull(storedPost.UserId);
+            Assert.Equal("TestMember", storedPost.Nickname);
+        }
 
         var outsiderView = await outsiderClient.GetFromJsonAsync<CircleSummary>(
             $"/api/circles/{circleId}");

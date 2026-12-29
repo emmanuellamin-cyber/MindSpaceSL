@@ -16,6 +16,16 @@ internal sealed class MoodEntry
     public DateTime Created { get; set; }
 }
 
+internal sealed class JournalEntry
+{
+    public int Id { get; set; }
+    public string UserId { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Body { get; set; } = "";
+    public DateTimeOffset CreatedUtc { get; set; }
+    public DateTimeOffset UpdatedUtc { get; set; }
+}
+
 internal sealed class Resource
 {
     public int Id { get; set; }
@@ -109,9 +119,22 @@ internal sealed class ProfessionalProfile
     public string Location { get; set; } = "";
     public string Languages { get; set; } = "";
     public string Bio { get; set; } = "";
+    public string? VerificationEvidenceReference { get; set; }
     public string VerificationStatus { get; set; } = "Pending";
+    public string? VerificationReviewedByUserId { get; set; }
+    public DateTime? VerificationReviewedUtc { get; set; }
     public bool Available { get; set; } = true;
     public DateTime CreatedUtc { get; set; }
+}
+
+internal sealed class ProfessionalVerificationReview
+{
+    public int Id { get; set; }
+    public int ProfessionalProfileId { get; set; }
+    public string ReviewerUserId { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string? EvidenceReference { get; set; }
+    public DateTime ReviewedUtc { get; set; }
 }
 
 internal sealed class ChatConversation

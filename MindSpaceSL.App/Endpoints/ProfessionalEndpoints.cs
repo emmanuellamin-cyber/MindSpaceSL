@@ -126,9 +126,41 @@ internal static class ProfessionalEndpoints
                     Location = InputText.Cut(input.Location, 120)!,
                     Languages = InputText.Cut(input.Languages, 160)!,
                     Bio = InputText.Cut(input.Bio, 1200)!,
+                    VerificationEvidenceReference =
+                        InputText.Cut(input.VerificationEvidenceReference, 500),
                     VerificationStatus = "Pending",
                     Available = true,
                     CreatedUtc = DateTime.UtcNow
+                });
+
+        app.MapPatch("/api/professional/verification-evidence",
+                async (
+                    EvidenceReferenceIn input,
+                    ClaimsPrincipal principal,
+                    UserManager<AppUser> users,
+                    AppDb database,
+                    CancellationToken cancellationToken) =>
+                {
+                    if (!principal.IsInRole("Professional"))
+                        return Results.Forbid();
+                    if (string.IsNullOrWhiteSpace(input.EvidenceReference) ||
+                        input.EvidenceReference.Trim().Length > 500)
+                        return Results.BadRequest(new { error = "Provide a valid secure evidence reference." });
+
+                    var user = await users.GetUserAsync(principal);
+                    if (user is null)
+                        return Results.Unauthorized();
+                    var profile = await database.ProfessionalProfiles.FirstOrDefaultAsync(
+                        candidate => candidate.UserId == user.Id,
+                        cancellationToken);
+                    if (profile is null)
+                        return Results.NotFound();
+                    if (profile.VerificationStatus != "Pending")
+                        return Results.Conflict(new { error = "Evidence can only be updated while verification is pending." });
+
+                    profile.VerificationEvidenceReference = input.EvidenceReference.Trim();
+                    await database.SaveChangesAsync(cancellationToken);
+                    return Results.NoContent();
                 });
                 await database.SaveChangesAsync();
                 return Results.Ok(new

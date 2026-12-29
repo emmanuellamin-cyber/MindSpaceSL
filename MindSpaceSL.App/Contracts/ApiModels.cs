@@ -1,4 +1,5 @@
 internal sealed record MoodIn(int Score, string Mood, string? Note);
+internal sealed record JournalIn(string Title, string Body);
 internal sealed record LeaveIn(string Nickname);
 internal sealed record AssessmentIn(int[] Answers);
 internal sealed record JoinIn(string Nickname, bool AcceptedRules, bool AcceptedPrivacy);
@@ -26,7 +27,9 @@ internal sealed record ProfessionalRegisterIn(
     string? LicenseNumber,
     string Location,
     string Languages,
-    string Bio);
+    string Bio,
+    string? VerificationEvidenceReference = null);
+internal sealed record EvidenceReferenceIn(string? EvidenceReference);
 internal sealed record AvailabilityIn(bool Available);
 internal sealed record ReferralResponseIn(bool Accept);
 internal sealed record ChatMessageIn(string Body, string Iv, int EncryptionVersion);
@@ -50,4 +53,4 @@ internal sealed record SafetyReportIn(
     string Reason,
     bool Consent);
 internal sealed record SafetyReportUpdate(string Status);
-internal sealed record VerificationIn(string Status);
+internal sealed record VerificationIn(string Status, string? EvidenceReference = null);

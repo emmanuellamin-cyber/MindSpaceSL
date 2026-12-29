@@ -32,6 +32,11 @@ Cookie-authenticated API writes require a same-origin `Origin` or `Referer` head
 | GET | `/api/dashboard` | Signed-in user's dashboard summary |
 | GET | `/api/moods` | Current user's check-ins |
 | POST | `/api/moods` | Save `Mood`, `Score`, optional `Note` |
+| GET | `/api/journals` | Current user's private journal entries |
+| POST | `/api/journals` | Create an owner-only journal entry |
+| GET | `/api/journals/{id}` | Read an owned entry; other users receive `404` |
+| PUT | `/api/journals/{id}` | Update an owned entry |
+| DELETE | `/api/journals/{id}` | Delete an owned entry |
 | GET | `/api/resources?language={language}` | Read published coping resources, optionally filtered by language |
 | GET | `/api/admin/resources` | Admin lists resources, drafts and audit metadata |
 | POST | `/api/admin/resources` | Admin creates a draft and records author/time |
@@ -66,6 +71,8 @@ Cookie-authenticated API writes require a same-origin `Origin` or `Referer` head
 | POST | `/api/professional/referrals/{id}/respond` | Accept/decline with `Accept`; accepting creates a conversation |
 | GET | `/api/admin/professionals` | Admin lists specialist applications |
 | PATCH | `/api/admin/professionals/{id}/verification` | Admin updates `Status` to Approved, Rejected or Pending |
+| GET | `/api/admin/professionals/{id}/reviews` | Admin reads the specialist's verification decision audit history |
+| PATCH | `/api/professional/verification-evidence` | Pending specialist updates a secure evidence reference (not a file upload) |
 
 ## Chat and safeguarding
 
@@ -94,3 +101,6 @@ Cookie-authenticated API writes require a same-origin `Origin` or `Referer` head
 - Chat payloads are subject to the experimental encryption limitations documented in `MindSpaceSL.App/MINDSPACE_CIRCLES_E2EE_SAFEGUARD_UPDATE.md`. This route inventory is not a security guarantee.
 - Referral response is restricted to the assigned, approved professional and a pending referral. Acceptance creates the conversation; subsequent actions are rejected.
 - Conversation message, key, presence, close and safeguarding routes check that the caller is a conversation participant.
+- Circle nicknames are scoped to a circle and are the only identity exposed to peers; membership and post records retain the account link for authorized staff workflows.
+- Journals are owner-only and user-deletable. No automatic expiry is configured.
+- Specialist approval requires a secure evidence reference; each admin decision records reviewer, status, reference and time. Evidence files themselves are not uploaded or stored by these endpoints.
