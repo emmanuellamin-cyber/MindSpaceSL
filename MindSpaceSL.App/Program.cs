@@ -9,6 +9,13 @@ using Microsoft.EntityFrameworkCore;
 // --------------------------------------------------
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddOpenApi("v1", options =>
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        document.Info.Title = "MindSpace SL API";
+        document.Info.Version = "v1";
+        return Task.CompletedTask;
+    }));
 
 // One PostgreSQL database for application data and ASP.NET Core Identity.
 var connectionString = DatabaseConfiguration.ResolveConnectionString(
@@ -447,6 +454,11 @@ app.MapCircleEndpoints();
 app.MapProfessionalEndpoints();
 app.MapChatEndpoints();
 app.MapAdminEndpoints();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi("/openapi/{documentName}.json");
+}
 
 // APPLICATION FALLBACK
 // --------------------------------------------------

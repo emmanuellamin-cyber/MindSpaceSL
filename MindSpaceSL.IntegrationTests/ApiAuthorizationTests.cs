@@ -26,6 +26,26 @@ public sealed class ApiAuthorizationTests
     }
 
     [Fact]
+    public async Task VersionedOpenApiDocumentIncludesApiRoutes()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = factory.CreateClient();
+
+        using var document = await client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, document.StatusCode);
+
+        using var json = JsonDocument.Parse(await document.Content.ReadAsStringAsync());
+        Assert.Equal("v1", json.RootElement.GetProperty("info").GetProperty("version").GetString());
+        var paths = json.RootElement.GetProperty("paths");
+        Assert.True(paths.EnumerateObject().Count() >= 35);
+        Assert.True(paths.TryGetProperty("/api/health", out _));
+        Assert.True(paths.TryGetProperty("/api/auth/login", out _));
+        Assert.True(paths.TryGetProperty("/api/circles/{id}/join", out _));
+        Assert.True(paths.TryGetProperty("/api/chat/settings", out _));
+        Assert.True(paths.TryGetProperty("/api/admin/professionals", out _));
+    }
+
+    [Fact]
     public async Task CrossOriginApiWritesAreRejected()
     {
         using var factory = new TestApplicationFactory();

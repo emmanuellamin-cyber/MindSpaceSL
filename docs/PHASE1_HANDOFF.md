@@ -17,9 +17,10 @@
 - Added isolated API/configuration tests for unauthenticated access, settings persistence/isolation, professional/admin role restrictions, chat participant isolation, referral-list isolation, referral lifecycle, presence privacy, metadata-only notification polling, Circles membership visibility and environment connection-string handling.
 - Made explicit database configuration mandatory outside Development and disabled automatic migrations by default outside Development.
 - Added checked-in Staging and Production migration-startup settings; Development retains its code default of applying migrations at startup. Added a GitHub Actions build/test workflow.
+- Added a versioned OpenAPI v1 document available in Development and an integration test that checks its version and representative routes across API groups.
 - Added a read-only PostgreSQL comparison script for aggregate table counts and column/index/constraint metadata between a pristine backup restore and the migrated test copy.
 - Found the user-created Desktop backup `mindspace_sl_phase1_backup.backup` and successfully listed its custom-format archive and extracted schema-only/migration-history metadata without restoring it or reading application table contents.
-- Verified application build, browser JavaScript syntax, backup and comparison script syntax, migration SQL generation, EF model/snapshot consistency, and eighteen automated tests.
+- Verified application build, browser JavaScript syntax, backup and comparison script syntax, migration SQL generation, EF model/snapshot consistency, and nineteen automated tests.
 
 ## Backup schema findings
 
@@ -57,7 +58,7 @@ After the backup succeeds, the live schema can be inspected read-only. Do not ru
 
 ## Test foundation
 
-The eighteen automated tests use isolated EF InMemory databases; the separate restored PostgreSQL copy was used for the migration and app-startup smoke test. The tests do not replace a PostgreSQL-backed endpoint suite. The remaining test plan should also cover:
+The nineteen automated tests use isolated EF InMemory databases; the separate restored PostgreSQL copy was used for the migration and app-startup smoke test. The tests do not replace a PostgreSQL-backed endpoint suite. The remaining test plan should also cover:
 
 - specialist referral decline and unverified-specialist behavior
 - chat participant write/close/key authorization
@@ -69,10 +70,9 @@ Run the current suite from the repository root:
 dotnet test .\MindSpaceSL.sln
 ```
 
-The eighteen integration tests use an isolated in-memory database and fictional accounts. The test project must not use the default `mindspace_sl` database or any real user data.
+The nineteen integration tests use an isolated in-memory database and fictional accounts. The test project must not use the default `mindspace_sl` database or any real user data.
 
 ## Remaining Phase 1 work
 
 - Restore a pristine copy of the backup as `mindspace_phase1_baseline`, run `MindSpaceSL.App/Compare-MindSpace-TestDatabases.ps1`, and review the reported count/schema differences.
 - Keep the existing local database unchanged until that preservation comparison is complete.
-- Replace/augment the source-derived API inventory with a versioned OpenAPI contract.

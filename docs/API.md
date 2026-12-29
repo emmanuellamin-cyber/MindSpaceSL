@@ -1,6 +1,6 @@
 # Current API inventory
 
-This inventory describes the routes currently implemented in `MindSpaceSL.App/Endpoints/` and the authentication/health routes in `MindSpaceSL.App/Program.cs`. It is not yet a versioned OpenAPI contract. JSON request property names are case-insensitive in the current ASP.NET Core configuration.
+The versioned OpenAPI document is served at `/openapi/v1.json` in Development. This inventory describes the routes currently implemented in `MindSpaceSL.App/Endpoints/` and the authentication/health routes in `MindSpaceSL.App/Program.cs`. JSON request property names are case-insensitive in the current ASP.NET Core configuration.
 
 The API currently runs in one ASP.NET Core application. Route handlers are being extracted into focused services, but this inventory is descriptive and is not a substitute for an OpenAPI contract.
 

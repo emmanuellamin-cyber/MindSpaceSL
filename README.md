@@ -66,7 +66,7 @@ The script prompts for the database password, verifies a local connection, refus
 
 - `GET /api/health` is public.
 - Most other API routes require a signed-in account; administrator and specialist routes have additional role checks.
-- See the source-based [API inventory](./docs/API.md); it is not yet a versioned OpenAPI contract.
+- See the source-based [API inventory](./docs/API.md) and the versioned OpenAPI document at `/openapi/v1.json` in Development.
 - Chat presence and settings requests are demonstrated in [chat-presence.http](./MindSpaceSL.App/chat-presence.http).
 - The host and Identity setup are in [Program.cs](./MindSpaceSL.App/Program.cs). Care, Circle, specialist/referral, chat and administrator route groups are in the endpoint modules under `MindSpaceSL.App/Endpoints`; persistence models and contracts live in separate folders.
 
@@ -78,7 +78,7 @@ Run the focused API integration tests from the repository root:
 dotnet test .\MindSpaceSL.sln
 ```
 
-The eighteen API/configuration tests use isolated in-memory databases and run in GitHub Actions. Separately, the migration was applied to a restored PostgreSQL test copy and the app returned healthy at `/api/health`. Neither check substitutes for comparing aggregate data counts and schema metadata before and after the migration.
+The nineteen API/configuration tests use isolated in-memory databases and run in GitHub Actions. Separately, the migration was applied to a restored PostgreSQL test copy and the app returned healthy at `/api/health`. Neither check substitutes for comparing aggregate data counts and schema metadata before and after the migration.
 
 ## Prototype limitations
 
