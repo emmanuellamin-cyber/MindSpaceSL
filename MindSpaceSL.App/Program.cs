@@ -19,6 +19,7 @@ var connectionString = builder.Configuration.GetConnectionString("MindSpace")
 builder.Services.AddDbContext<AppDb>(options =>
     options.UseNpgsql(connectionString));
 builder.Services.AddScoped<ChatSettingsService>();
+builder.Services.AddScoped<ChatConversationAccessService>();
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -874,11 +875,11 @@ app.MapPut("/api/chat/presence", async (ClaimsPrincipal principal, UserManager<A
 });
 
 app.MapGet("/api/chat/conversations/{id:int}/presence", async (int id, ClaimsPrincipal principal,
-    UserManager<AppUser> users, AppDb db) =>
+    UserManager<AppUser> users, AppDb db, ChatConversationAccessService conversationAccess,
+    CancellationToken cancellationToken) =>
 {
     var user = await users.GetUserAsync(principal); if (user is null) return Results.Unauthorized();
-    var conversation = await db.ChatConversations.AsNoTracking().FirstOrDefaultAsync(c =>
-        c.Id == id && (c.UserId == user.Id || c.ProfessionalUserId == user.Id));
+    var conversation = await conversationAccess.FindParticipantAsync(id, user.Id, cancellationToken);
     if (conversation is null) return Results.NotFound();
 
     var peerId = conversation.UserId == user.Id ? conversation.ProfessionalUserId : conversation.UserId;
@@ -917,10 +918,12 @@ app.MapPut("/api/chat/keys", async (ChatPublicKeyIn input, ClaimsPrincipal princ
     return Results.Ok(new { fingerprint = existing?.Fingerprint ?? input.Fingerprint });
 });
 
-app.MapGet("/api/chat/conversations/{id:int}/keys", async (int id, ClaimsPrincipal principal, UserManager<AppUser> users, AppDb db) =>
+app.MapGet("/api/chat/conversations/{id:int}/keys", async (int id, ClaimsPrincipal principal,
+    UserManager<AppUser> users, AppDb db, ChatConversationAccessService conversationAccess,
+    CancellationToken cancellationToken) =>
 {
     var user = await users.GetUserAsync(principal); if (user is null) return Results.Unauthorized();
-    var conversation = await db.ChatConversations.FirstOrDefaultAsync(c => c.Id == id && (c.UserId == user.Id || c.ProfessionalUserId == user.Id));
+    var conversation = await conversationAccess.FindParticipantAsync(id, user.Id, cancellationToken);
     if (conversation is null) return Results.NotFound();
     var peerId = conversation.UserId == user.Id ? conversation.ProfessionalUserId : conversation.UserId;
     var own = await db.UserEncryptionKeys.FindAsync(user.Id);
@@ -931,22 +934,22 @@ app.MapGet("/api/chat/conversations/{id:int}/keys", async (int id, ClaimsPrincip
 });
 
 app.MapGet("/api/chat/conversations/{id:int}/messages", async (int id, ClaimsPrincipal principal,
-    UserManager<AppUser> users, AppDb db) =>
+    UserManager<AppUser> users, AppDb db, ChatConversationAccessService conversationAccess,
+    CancellationToken cancellationToken) =>
 {
     var user = await users.GetUserAsync(principal); if (user is null) return Results.Unauthorized();
-    var conversation = await db.ChatConversations.FirstOrDefaultAsync(c => c.Id == id &&
-        (c.UserId == user.Id || c.ProfessionalUserId == user.Id));
+    var conversation = await conversationAccess.FindParticipantAsync(id, user.Id, cancellationToken);
     if (conversation is null) return Results.NotFound();
     return Results.Ok(await db.ChatMessages.Where(m => m.ConversationId == id).OrderBy(m => m.Id)
         .Select(m => new { m.Id, m.SenderUserId, m.Body, m.Iv, m.EncryptionVersion, m.CreatedUtc, isMine = m.SenderUserId == user.Id }).ToListAsync());
 });
 
 app.MapPost("/api/chat/conversations/{id:int}/messages", async (int id, ChatMessageIn input,
-    ClaimsPrincipal principal, UserManager<AppUser> users, AppDb db) =>
+    ClaimsPrincipal principal, UserManager<AppUser> users, AppDb db,
+    ChatConversationAccessService conversationAccess, CancellationToken cancellationToken) =>
 {
     var user = await users.GetUserAsync(principal); if (user is null) return Results.Unauthorized();
-    var conversation = await db.ChatConversations.FirstOrDefaultAsync(c => c.Id == id &&
-        (c.UserId == user.Id || c.ProfessionalUserId == user.Id));
+    var conversation = await conversationAccess.FindParticipantAsync(id, user.Id, cancellationToken);
     if (conversation is null) return Results.NotFound();
     if (conversation.Status != "Active") return Results.BadRequest(new { error = "This conversation is closed." });
     if (input.EncryptionVersion != 1 || string.IsNullOrWhiteSpace(input.Body) || input.Body.Length > 12000 ||
@@ -962,11 +965,11 @@ app.MapPost("/api/chat/conversations/{id:int}/messages", async (int id, ChatMess
 });
 
 app.MapPost("/api/chat/conversations/{id:int}/close", async (int id, ClaimsPrincipal principal,
-    UserManager<AppUser> users, AppDb db) =>
+    UserManager<AppUser> users, AppDb db, ChatConversationAccessService conversationAccess,
+    CancellationToken cancellationToken) =>
 {
     var user = await users.GetUserAsync(principal); if (user is null) return Results.Unauthorized();
-    var conversation = await db.ChatConversations.FirstOrDefaultAsync(c => c.Id == id &&
-        (c.UserId == user.Id || c.ProfessionalUserId == user.Id));
+    var conversation = await conversationAccess.FindParticipantAsync(id, user.Id, cancellationToken);
     if (conversation is null) return Results.NotFound();
     conversation.Status = "Closed"; conversation.UpdatedUtc = DateTime.UtcNow; await db.SaveChangesAsync();
     return Results.Ok(new { conversation.Status });
@@ -975,15 +978,16 @@ app.MapPost("/api/chat/conversations/{id:int}/close", async (int id, ClaimsPrinc
 // A user may explicitly disclose a selected decrypted message to safeguarding staff.
 // Ordinary E2EE messages remain ciphertext and are not available to administrators.
 app.MapPost("/api/safety/reports", async (SafetyReportIn input, ClaimsPrincipal principal,
-    UserManager<AppUser> users, AppDb db) =>
+    UserManager<AppUser> users, AppDb db, ChatConversationAccessService conversationAccess,
+    CancellationToken cancellationToken) =>
 {
     var user = await users.GetUserAsync(principal); if (user is null) return Results.Unauthorized();
     if (!input.Consent || string.IsNullOrWhiteSpace(input.SharedContent) || input.SharedContent.Length > 4000 ||
         string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Trim().Length > 500 ||
         string.IsNullOrWhiteSpace(input.Category) || input.Category.Trim().Length > 80)
         return Results.BadRequest(new { error = "Select a category, explain the concern and explicitly consent to sharing the selected message." });
-    var conversation = await db.ChatConversations.FirstOrDefaultAsync(c => c.Id == input.ConversationId &&
-        (c.UserId == user.Id || c.ProfessionalUserId == user.Id));
+    var conversation = await conversationAccess.FindParticipantAsync(
+        input.ConversationId, user.Id, cancellationToken);
     if (conversation is null) return Results.NotFound();
     var message = await db.ChatMessages.FirstOrDefaultAsync(m => m.Id == input.MessageId && m.ConversationId == input.ConversationId);
     if (message is null) return Results.NotFound();
