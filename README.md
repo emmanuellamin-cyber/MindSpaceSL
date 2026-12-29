@@ -78,7 +78,7 @@ Run the focused API integration tests from the repository root:
 dotnet test .\MindSpaceSL.sln
 ```
 
-The seventeen API/configuration tests use isolated in-memory databases and run in GitHub Actions. Separately, the migration was applied to a restored PostgreSQL test copy and the app returned healthy at `/api/health`. Neither check substitutes for comparing aggregate data counts and schema metadata before and after the migration.
+The eighteen API/configuration tests use isolated in-memory databases and run in GitHub Actions. Separately, the migration was applied to a restored PostgreSQL test copy and the app returned healthy at `/api/health`. Neither check substitutes for comparing aggregate data counts and schema metadata before and after the migration.
 
 ## Prototype limitations
 

@@ -19,7 +19,7 @@
 - Added checked-in Staging and Production migration-startup settings; Development retains its code default of applying migrations at startup. Added a GitHub Actions build/test workflow.
 - Added a read-only PostgreSQL comparison script for aggregate table counts and column/index/constraint metadata between a pristine backup restore and the migrated test copy.
 - Found the user-created Desktop backup `mindspace_sl_phase1_backup.backup` and successfully listed its custom-format archive and extracted schema-only/migration-history metadata without restoring it or reading application table contents.
-- Verified application build, browser JavaScript syntax, backup and comparison script syntax, migration SQL generation, EF model/snapshot consistency, and seventeen automated tests.
+- Verified application build, browser JavaScript syntax, backup and comparison script syntax, migration SQL generation, EF model/snapshot consistency, and eighteen automated tests.
 
 ## Backup schema findings
 
@@ -57,7 +57,7 @@ After the backup succeeds, the live schema can be inspected read-only. Do not ru
 
 ## Test foundation
 
-The seventeen automated tests use isolated EF InMemory databases; the separate restored PostgreSQL copy was used for the migration and app-startup smoke test. The tests do not replace a PostgreSQL-backed endpoint suite. The remaining test plan should also cover:
+The eighteen automated tests use isolated EF InMemory databases; the separate restored PostgreSQL copy was used for the migration and app-startup smoke test. The tests do not replace a PostgreSQL-backed endpoint suite. The remaining test plan should also cover:
 
 - specialist referral decline and unverified-specialist behavior
 - chat participant write/close/key authorization
@@ -69,7 +69,7 @@ Run the current suite from the repository root:
 dotnet test .\MindSpaceSL.sln
 ```
 
-The seventeen integration tests use an isolated in-memory database and fictional accounts. The test project must not use the default `mindspace_sl` database or any real user data.
+The eighteen integration tests use an isolated in-memory database and fictional accounts. The test project must not use the default `mindspace_sl` database or any real user data.
 
 ## Remaining Phase 1 work
 

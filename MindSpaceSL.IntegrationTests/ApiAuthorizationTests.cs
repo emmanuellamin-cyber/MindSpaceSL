@@ -26,6 +26,23 @@ public sealed class ApiAuthorizationTests
     }
 
     [Fact]
+    public async Task CrossOriginApiWritesAreRejected()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("Origin", "https://attacker.example");
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", new
+        {
+            displayName = "Blocked User",
+            email = "blocked-write@example.test",
+            password = "Test@Password123"
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task RegisteredUserCanReadAndUpdateChatSettings()
     {
         using var factory = new TestApplicationFactory();
